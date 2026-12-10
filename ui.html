@@ -2,354 +2,872 @@
 <html lang="en" class="js">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ghost Paper</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f3eee4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)">
+<title>Ghost Paper · Team Z</title>
 <style>
 :root{
   --bg:#f3eee4;--card:#fbf8f1;--txt:#1c1b18;--dim:#6b6457;--line:#d9d1c1;--soft:#ebe4d6;
   --accent:#c4391f;--accent-h:#a92f18;--green:#2e6b3f;--green-bg:#e1ecdf;--red:#b3261e;--red-bg:#f6dfd8;
-  --amber:#c48a1c;--cell:#ddd5c4;--glass:rgba(243,238,228,.86);
+  --amber:#c48a1c;--amber-bg:#f5e8cc;--cell:#ddd5c4;
   --shadow:0 1px 0 rgba(28,27,24,.05),0 10px 28px -16px rgba(28,27,24,.25);
   --serif:"Iowan Old Style","Charter","Source Serif Pro",Georgia,"Times New Roman",serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
-  --ease:cubic-bezier(.2,.7,.2,1)
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --safe-b:env(safe-area-inset-bottom,0px)
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#151412;--card:#1e1c19;--txt:#efe8da;--dim:#a49b8a;--line:#36322b;--soft:#29261f;
   --accent:#e2603f;--accent-h:#ec7454;--green:#7fb38a;--green-bg:#1f2e22;--red:#ec6a55;--red-bg:#3a1f19;
-  --amber:#dca54a;--cell:#36322b;--glass:rgba(21,20,18,.86);--shadow:none
+  --amber:#dca54a;--amber-bg:#352a17;--cell:#36322b;--shadow:none
 }}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;padding-bottom:var(--safe-b)}
 ::selection{background:var(--accent);color:var(--card)}
+a{color:inherit}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font-family:var(--mono)}
+.hex{font:13px/1.55 var(--mono);word-break:break-all;overflow-wrap:anywhere}
 
-/* nav + scroll progress (a red pencil line) */
-nav{position:sticky;top:0;z-index:10;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-nav::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);animation:grow linear both;animation-timeline:scroll(root)}
+/* ---------- header: compact, solid, red pencil progress line ---------- */
+.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.top::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);animation:grow linear both;animation-timeline:scroll(root)}
 @keyframes grow{to{transform:scaleX(1)}}
-.bar-in{max-width:1080px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.brand{font:600 21px/1 var(--serif);margin-right:auto;display:flex;align-items:center;gap:8px}
-.brand svg{width:20px;height:20px}
-.chip{font:12px var(--mono);padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--dim);white-space:nowrap;transition:color .3s,border-color .3s,background .3s}
+.bar{max-width:1120px;margin:auto;padding:6px 16px;display:flex;align-items:center;gap:8px;min-height:58px}
+.brand{font:600 21px/1 var(--serif);margin-right:auto;display:flex;align-items:center;gap:8px;text-decoration:none;min-height:44px;white-space:nowrap}
+.brand svg{width:22px;height:22px;color:var(--accent)}
+.chip{font:12px var(--mono);padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
 .chip.ok{background:var(--green-bg);color:var(--green);border-color:transparent}.chip.bad{background:var(--red-bg);color:var(--red);border-color:transparent}
+.chip.warn{background:var(--amber-bg);color:var(--amber);border-color:transparent}
+.who{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;min-width:0;max-width:44vw}
+.who b{font:600 13px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.who span{font-size:12px;color:var(--dim)}
+.net{background:var(--red-bg);color:var(--red);text-align:center;font-size:14px;padding:8px 16px}
 
-/* hero: ruled exam sheet */
-.hero{position:relative;text-align:center;padding:72px 16px 40px;overflow:hidden;isolation:isolate}
-.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(transparent 0 35px,var(--line) 35px 36px);-webkit-mask:linear-gradient(#000 40%,transparent);mask:linear-gradient(#000 40%,transparent);opacity:.7}
-.hero::after{content:"";position:absolute;top:0;bottom:0;left:max(24px,calc(50% - 560px));width:1px;background:var(--accent);opacity:.45;z-index:-1}
-.hero h1{font:600 clamp(44px,8vw,98px)/1.02 var(--serif);letter-spacing:-.02em;margin:0 auto 22px;max-width:960px}
-.hero h1 .w{display:inline-block;overflow:hidden;vertical-align:bottom;padding-bottom:.1em}
-.hero h1 .w>span{display:inline-block;transform:translateY(105%);animation:rise .9s var(--ease) forwards;animation-delay:calc(var(--i)*55ms + 100ms)}
-.hero h1 .grad{color:var(--accent);font-style:italic}
-.hero h1>.grad{position:relative;display:inline-block}
-.under{position:absolute;left:-2%;bottom:-.06em;width:104%;height:.32em;overflow:visible;pointer-events:none}
-.under path{fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;animation:draw .7s cubic-bezier(.6,0,.3,1) 1s forwards}
-@keyframes draw{to{stroke-dashoffset:0}}
-@keyframes rise{to{transform:none}}
-.hero p{font-size:clamp(18px,2.3vw,22px);color:var(--dim);max-width:680px;margin:0 auto;opacity:0;animation:fade .8s var(--ease) .7s forwards}
-@keyframes fade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-.cta{margin-top:30px;opacity:0;animation:fade .8s var(--ease) .9s forwards}
-.cta a{display:inline-flex;align-items:center;gap:10px;background:var(--txt);color:var(--bg);text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:500;transition:transform .25s var(--ease),box-shadow .25s}
-.cta a:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--accent)}
-.cta a span{font-family:var(--mono)}
-
-#ghost{display:block;width:min(460px,92vw);height:330px;margin:28px auto 0;cursor:crosshair;touch-action:pan-y;opacity:0;animation:fade 1s var(--ease) 1s forwards}
-.hero .hint{font:12px var(--mono);margin-top:6px;animation-delay:1.3s}
-
-/* ticker */
-.marquee{overflow:hidden;border-block:1px solid var(--line);padding:12px 0;margin:10px 0 36px;-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.marquee div{display:flex;gap:40px;width:max-content;animation:slide 50s linear infinite;font:500 clamp(17px,2vw,22px) var(--serif)}
-.marquee b{color:var(--accent);font-weight:600}
-.marquee span:nth-child(even){color:var(--accent)}
-.marquee:hover div{animation-play-state:paused}
-@keyframes slide{to{transform:translateX(-50%)}}
-
-.wrap{max-width:1080px;margin:auto;padding:0 16px 80px}
-.steps{position:sticky;top:58px;z-index:5;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:0 0 28px;list-style:none;padding:0}
-.steps li{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);padding:7px 13px;border-radius:8px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);transition:color .3s}
-.steps b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);font:11px var(--mono);transition:background .3s,color .3s,border-color .3s}
-.steps li.done{color:var(--txt)}.steps li.done b{background:var(--green);border-color:var(--green);color:var(--card)}
-
-/* cards */
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:20px}
-section{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:30px;box-shadow:var(--shadow);min-width:0;overflow:hidden}
-section>*{position:relative}
-.js section.rv{opacity:0;transform:translateY(28px)}
-.js section.rv.in{opacity:1;transform:none;transition:opacity .8s var(--ease),transform .8s var(--ease)}
-section.thud{animation:thud .35s var(--ease)}
-@keyframes thud{30%{transform:translateY(3px)}}
-.eyebrow{font:12px var(--mono);color:var(--accent);margin:0 0 6px;letter-spacing:.06em;text-transform:uppercase}
-h2{font:600 clamp(26px,3vw,34px)/1.12 var(--serif);letter-spacing:-.01em;margin:0 0 8px}
-.lead{color:var(--dim);margin:0 0 20px;font-size:16px}
-.row{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
-
-button{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:9px 16px;min-height:40px;cursor:pointer;background:var(--card);color:var(--txt);transition:transform .2s var(--ease),background .2s,box-shadow .2s,border-color .2s}
-button:hover{border-color:var(--dim)}button:active{transform:translateY(1px)}
-button.primary{background:var(--txt);color:var(--bg);border-color:var(--txt)}
-button.primary:hover{transform:translate(-2px,-2px);box-shadow:3px 3px 0 var(--accent)}button.primary:active{transform:none;box-shadow:none}
-button.danger{color:var(--red);border-color:var(--red-bg);background:var(--red-bg)}
-button.on{background:var(--green);border-color:var(--green);color:var(--card)}
-button.busy{pointer-events:none;opacity:.6}
-button:focus-visible,textarea:focus-visible,#map i:focus-visible,.cta a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px}
-.seg button{border:0;background:transparent;min-height:32px;padding:5px 14px;border-radius:6px}
-.seg button.sel{background:var(--txt);color:var(--bg)}
-
-.msg{min-height:26px;margin-top:10px;font-size:15px;display:flex;gap:8px;align-items:flex-start;word-break:break-word}
-.msg.ok{color:var(--green)}.msg.bad{color:var(--red)}.msg.dim{color:var(--dim)}
+/* ---------- controls ---------- */
+button,.btn{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer;background:var(--card);color:var(--txt);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .2s var(--ease),background .2s,box-shadow .2s,border-color .2s;touch-action:manipulation}
+button:hover,.btn:hover{border-color:var(--dim)}button:active,.btn:active{transform:translateY(1px)}
+.primary{background:var(--txt)!important;color:var(--bg)!important;border-color:var(--txt)!important}
+.primary:hover{transform:translate(-2px,-2px);box-shadow:3px 3px 0 var(--accent)}.primary:active{transform:none;box-shadow:none}
+.danger{color:var(--red);border-color:var(--red-bg);background:var(--red-bg)}
+.ghostbtn{background:transparent}
+button:disabled{opacity:.5;cursor:not-allowed;transform:none!important;box-shadow:none!important}
+.busy{pointer-events:none;opacity:.6}
+.wide{width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+.hint{font-size:13px;color:var(--dim);font-weight:400}
+input,textarea{width:100%;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:11px 12px;font:16px var(--mono);transition:border-color .2s;min-height:44px}
+textarea{line-height:1.55;resize:vertical;font-size:14px}
+input:focus,textarea:focus{border-color:var(--txt);outline:none}
+input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
+.row>*{flex:0 1 auto}
+.msg{min-height:24px;margin-top:12px;font-size:15px;display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+.msg:empty{margin-top:0;min-height:0}
+.msg.ok{color:var(--green)}.msg.bad{color:var(--red)}.msg.dim{color:var(--dim)}.msg.warn{color:var(--amber)}
 .msg.ok::before{content:"✓";font-weight:700}.msg.bad::before{content:"✕";font-weight:700}
 
-/* rubber stamp */
-.stamp{position:absolute;right:26px;top:22px;z-index:3;pointer-events:none;font:700 22px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--c);border:3px solid var(--c);border-radius:6px;padding:8px 12px;box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 4px var(--c);mix-blend-mode:multiply;opacity:0;transform:rotate(-8deg);animation:stamp .45s cubic-bezier(.3,1.4,.5,1) forwards,lift .5s ease-in 2.4s forwards}
+/* ---------- layout ---------- */
+.wrap{max-width:1120px;margin:auto;padding:0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:18px}
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px;box-shadow:var(--shadow);min-width:0;overflow:clip;overflow-clip-margin:6px}
+.card>*{position:relative}
+.full{grid-column:1/-1}
+.card.thud{animation:thud .35s var(--ease)}
+@keyframes thud{30%{transform:translateY(3px)}}
+.eyebrow{font:12px var(--mono);color:var(--accent);margin:0 0 6px;letter-spacing:.08em;text-transform:uppercase}
+h1,h2,h3{font-family:var(--serif);letter-spacing:-.01em}
+h2{font-weight:600;font-size:clamp(24px,3vw,32px);line-height:1.12;margin:0 0 8px}
+.lead{color:var(--dim);margin:0 0 16px;font-size:16px}
+.fine{font:12px var(--mono);color:var(--dim);margin-top:12px;overflow-wrap:anywhere}
+.badge{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:5px 9px;border-radius:6px;background:var(--soft);color:var(--dim)}
+.badge.ok{background:var(--green-bg);color:var(--green)}.badge.bad{background:var(--red-bg);color:var(--red)}.badge.warn{background:var(--amber-bg);color:var(--amber)}
+.js .rv{opacity:0;transform:translateY(24px)}
+.js .rv.in{opacity:1;transform:none;transition:opacity .8s var(--ease),transform .8s var(--ease)}
+
+/* ---------- rubber stamp ---------- */
+.stamp{position:absolute;right:20px;top:18px;z-index:3;pointer-events:none;font:700 21px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--c);border:3px solid var(--c);border-radius:6px;padding:8px 12px;box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 4px var(--c);mix-blend-mode:multiply;opacity:0;transform:rotate(-8deg);animation:stamp .45s cubic-bezier(.3,1.4,.5,1) forwards,lift .5s ease-in 2.6s forwards;max-width:calc(100% - 40px);white-space:nowrap;overflow:hidden}
 @media (prefers-color-scheme:dark){.stamp{mix-blend-mode:normal}}
 @keyframes stamp{0%{opacity:0;transform:scale(2) rotate(-16deg)}70%{opacity:.92;transform:scale(.97) rotate(-8deg)}100%{opacity:.9;transform:rotate(-8deg)}}
 @keyframes lift{to{opacity:0;transform:rotate(-8deg) translateY(-6px)}}
 
-/* lock visual */
-.vault{display:flex;align-items:center;gap:22px;margin:4px 0 18px}
-#lock{width:76px;height:88px;flex:none;overflow:visible;color:var(--dim)}
-#lock .shackle{transition:transform .6s var(--ease);transform-origin:70px 40px}
-#lock .body{transition:fill .4s}
-#lock.open .shackle{transform:translateY(-10px) rotate(24deg)}
-#lock.open .body{fill:var(--green)}
-#lock.shake{animation:shake .35s}
-@keyframes shake{25%,75%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
-.pieces{display:flex;gap:8px}
-.pieces i{width:30px;height:30px;border-radius:6px;border:1px dashed var(--line);display:grid;place-items:center;font-style:normal;font-size:14px;filter:grayscale(1);opacity:.5;transition:all .35s var(--ease)}
-.pieces i.got{border:1px solid var(--txt);filter:none;opacity:1;transform:translateY(-3px)}
-.vault p{margin:6px 0 0;font:13px var(--mono);color:var(--dim)}
+/* ---------- hero: ruled exam sheet ---------- */
+.hero{position:relative;text-align:center;padding:64px 16px 24px;overflow:hidden;isolation:isolate}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(transparent 0 35px,var(--line) 35px 36px);-webkit-mask:linear-gradient(#000 40%,transparent);mask:linear-gradient(#000 40%,transparent);opacity:.7}
+.hero::after{content:"";position:absolute;top:0;bottom:0;left:max(20px,calc(50% - 560px));width:1px;background:var(--accent);opacity:.45;z-index:-1}
+.hero .team{font:12px var(--mono);color:var(--dim);letter-spacing:.08em;text-transform:uppercase;margin:0 0 18px}
+.hero h1{font-weight:600;font-size:clamp(40px,8vw,96px);line-height:1.03;letter-spacing:-.02em;margin:0 auto 20px;max-width:960px}
+.hero h1 .w{display:inline-block;overflow:hidden;vertical-align:bottom;padding-bottom:.1em}
+.hero h1 .w>span{display:inline-block;transform:translateY(105%);animation:rise .9s var(--ease) forwards;animation-delay:calc(var(--i)*55ms + 100ms)}
+.hero h1 .grad{color:var(--accent);font-style:italic}
+.under{position:absolute;left:-2%;bottom:-.06em;width:104%;height:.32em;overflow:visible;pointer-events:none}
+.under path{fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;animation:draw .7s cubic-bezier(.6,0,.3,1) 1s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes rise{to{transform:none}}
+.hero .sub{font-size:clamp(17px,2.3vw,22px);color:var(--dim);max-width:680px;margin:0 auto;opacity:0;animation:fade .8s var(--ease) .7s forwards}
+@keyframes fade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.cta{margin-top:26px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;opacity:0;animation:fade .8s var(--ease) .9s forwards}
+.cta .primary{padding:12px 22px}
+#ghost{display:block;width:min(460px,92vw);height:300px;margin:22px auto 0;cursor:crosshair;touch-action:pan-y;opacity:0;animation:fade 1s var(--ease) 1s forwards}
+.hero .tip{font:12px var(--mono);color:var(--dim);margin:4px 0 0}
 
-.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:22px;border-top:1px solid var(--line)}
-.stat div{padding:14px 12px 0 0}
-.stat div+div{padding-left:14px;border-left:1px solid var(--line)}
-.stat strong{display:block;font:600 30px/1.1 var(--serif);font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--dim)}
-.fine{font:12px var(--mono);color:var(--dim);margin-top:14px;word-break:break-all}
+/* ---------- live status strip ---------- */
+.livehead{display:flex;align-items:center;gap:8px;font:12px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 var(--green);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.strip>div{padding:12px 16px;min-width:0}
+.strip>div+div{border-left:1px solid var(--line)}
+.strip .k{display:block;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+.strip .v{display:block;font:600 19px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.strip .v.ok{color:var(--green)}.strip .v.bad{color:var(--red)}
+.strip button.v{border:0;background:none;padding:0;min-height:0;font:600 15px/1.6 var(--mono);color:var(--txt);max-width:100%;justify-content:flex-start}
+.strip button.v:hover{color:var(--accent)}
+.seats{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}
+.seats i{width:9px;height:9px;border-radius:2px;border:1px solid var(--dim);display:block}
+.seats i.on{background:var(--green);border-color:var(--green)}
+@media (max-width:640px){
+  .strip{grid-template-columns:1fr 1fr}
+  .strip>div:nth-child(3){border-left:0}
+  .strip>div:nth-child(n+3){border-top:1px solid var(--line)}
+}
+
+/* ---------- numbers band ---------- */
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:28px 0 8px;border-top:1px solid var(--line)}
+.nums div{padding:14px 12px 0 0;min-width:0}
+.nums div+div{padding-left:14px;border-left:1px solid var(--line)}
+.nums strong{display:block;font:600 clamp(26px,4vw,38px)/1.1 var(--serif);font-variant-numeric:tabular-nums}
+.nums span{font-size:13px;color:var(--dim)}
+@media (max-width:640px){.nums{grid-template-columns:1fr 1fr}.nums div:nth-child(3){border-left:0;padding-left:0}.nums div:nth-child(n+3){margin-top:14px}}
+
+/* ---------- marquee ---------- */
+.marquee{overflow:hidden;border-block:1px solid var(--line);padding:12px 0;margin:26px 0;-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.marquee div{display:flex;gap:40px;width:max-content;animation:slide 50s linear infinite;font:500 clamp(16px,2vw,21px) var(--serif)}
+.marquee b{color:var(--accent);font-weight:600}
+.marquee span:nth-child(even){color:var(--accent)}
+@keyframes slide{to{transform:translateX(-50%)}}
+
+/* ---------- how it moves ---------- */
+.how{margin-top:30px;scroll-margin-top:74px}
+.flow{position:relative;--ink:var(--accent);margin-top:10px}
+.flow.rel{--ink:var(--green)}
+#flowSvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.seg-base{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:2 7;stroke-linecap:round}
+.seg-ink{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round;transition:stroke-dashoffset .9s var(--ease),stroke .5s}
+.pk{fill:var(--ink)}
+.pk.sms{fill:var(--card);stroke:var(--ink);stroke-width:2}
+#stages{list-style:none;margin:0;padding:0;display:grid;gap:6px;position:relative}
+.st{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;align-items:start;padding:8px 0;cursor:pointer;border-radius:10px}
+.node{position:relative;z-index:1;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:2px solid var(--line);font:600 14px var(--mono);color:var(--dim);transition:background .35s,border-color .35s,color .35s,box-shadow .35s,transform .35s var(--ease)}
+.node svg{width:24px;height:24px}
+.st.past .node{border-color:var(--ink);color:var(--txt)}
+.st.on .node{background:var(--ink);border-color:var(--ink);color:var(--card);transform:scale(1.08);box-shadow:0 0 0 7px color-mix(in srgb,var(--ink) 18%,transparent)}
+.st .live-dot{position:absolute;right:-3px;top:-3px;width:14px;height:14px;border-radius:50%;background:var(--green);border:2px solid var(--card);display:none}
+.st.live .live-dot{display:block}
+.st.ping .node{animation:ping 1.4s var(--ease)}
+@keyframes ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 60%,transparent)}100%{box-shadow:0 0 0 22px transparent}}
+.st h3{font-weight:600;font-size:19px;line-height:1.2;margin:4px 0 4px;transition:color .3s}
+.st p{margin:0;color:var(--dim);font-size:15px;transition:color .3s}
+.st.on p{color:var(--txt)}
+.st.on h3{color:var(--ink)}
+.meter{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font:12px var(--mono);color:var(--dim);background:var(--soft);border-radius:6px;padding:4px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st.live .meter{color:var(--green);background:var(--green-bg)}
+.flowbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px;padding-top:16px;border-top:1px dashed var(--line)}
+.flowbar .count{font:13px var(--mono);color:var(--dim);margin-right:auto}
+.caption{font:500 clamp(18px,2.2vw,23px)/1.35 var(--serif);margin:16px 0 0;min-height:2.7em}
+.caption b{color:var(--accent);font-weight:600}
+@media (min-width:880px){
+  .flow{padding-right:34px}
+  #stages{grid-template-columns:repeat(5,minmax(0,1fr));gap:40px 18px}
+  .st{grid-template-columns:1fr;justify-items:center;text-align:center;padding:0 4px 6px}
+  .st:nth-child(6){grid-area:2/5}.st:nth-child(7){grid-area:2/4}.st:nth-child(8){grid-area:2/3}.st:nth-child(9){grid-area:2/2}.st:nth-child(10){grid-area:2/1}
+  .st p{font-size:14px}
+  .st h3{font-size:18px;min-height:2.4em;display:flex;align-items:flex-end;justify-content:center}
+}
+@media (max-width:879px){.caption,#fPlay{display:none}.flowbar .count{flex:1 0 100%;margin:0}.flowbar button{flex:1}}
+
+/* ---------- roles band ---------- */
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:6px}
+.roles div{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg)}
+.roles b{display:block;font:600 18px var(--serif)}
+.roles span{font-size:14px;color:var(--dim)}
+.limits{margin:0;padding-left:20px;color:var(--dim)}
+.limits li{margin:6px 0}
+
+/* ---------- login ---------- */
+.sheet{max-width:980px;margin:32px auto 60px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px;align-items:start}
+.login h1{font-weight:600;font-size:clamp(30px,5vw,42px);line-height:1.1;margin:0 0 6px}
+.pw{display:flex;gap:8px}
+.pw input{flex:1;min-width:0}
+.pw button{flex:none}
+.demo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.demo-grid button{flex-direction:column;align-items:flex-start;gap:0;text-align:left;padding:9px 12px}
+.demo-grid button b{font:600 14px var(--mono)}
+.demo-grid button span{font-size:12px;color:var(--dim)}
+.demo-grid button:hover b{color:var(--accent)}
+
+/* ---------- dashboard ---------- */
+.dash-head{padding:30px 0 18px}
+.dash-head h1{font-weight:600;font-size:clamp(32px,5.5vw,52px);line-height:1.05;margin:0 0 8px}
+.dash-head .lead{max-width:680px;margin:0}
+#dash{margin-top:18px}
+.acct{margin-top:18px}
+.acct summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.vault{display:flex;align-items:center;gap:22px;margin:4px 0 14px;flex-wrap:wrap}
+.lock{width:70px;height:82px;flex:none;overflow:visible;color:var(--dim)}
+.lock .shackle{transition:transform .6s var(--ease);transform-origin:70px 40px}
+.lock .body{transition:fill .4s;fill:var(--txt)}
+.lock.open .shackle{transform:translateY(-10px) rotate(24deg)}
+.lock.open .body{fill:var(--green)}
+.lock.shake{animation:shake .35s}
+@keyframes shake{25%,75%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
+.seats5{display:flex;gap:8px;flex-wrap:wrap}
+.seat{width:52px;height:60px;border-radius:8px;border:1px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;font:12px var(--mono);color:var(--dim);transition:all .35s var(--ease)}
+.seat b{font:600 18px var(--serif);color:var(--txt)}
+.seat.on{border:1px solid var(--green);background:var(--green-bg);color:var(--green);transform:translateY(-3px)}
+.seat.me{border:2px solid var(--accent)}
+.seat.me::after{content:"you";font-size:10px;color:var(--accent)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:15px;margin:0}
+.kv dt{color:var(--dim)}.kv dd{margin:0;overflow-wrap:anywhere}
+.numgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0;border-top:1px solid var(--line);margin-top:6px}
+.numgrid div{padding:12px 12px 10px 0;border-bottom:1px solid var(--line)}
+.numgrid strong{display:block;font:600 26px/1.1 var(--serif);font-variant-numeric:tabular-nums}
+.numgrid span{font-size:13px;color:var(--dim)}
+.box{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 14px 12px}
+.box .copy{position:absolute;right:8px;top:8px;min-height:36px;padding:6px 12px;font-size:13px}
+.box .hex{padding-right:70px;display:block}
+.sms{max-width:440px;background:var(--soft);border-radius:18px 18px 18px 4px;padding:12px 16px;margin-top:10px}
+.sms small{display:block;font:11px var(--mono);color:var(--dim);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}
+.checks{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
+.checks li{display:flex;gap:10px;align-items:center;color:var(--dim)}
+.checks li::before{content:"";width:18px;height:18px;flex:none;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font:700 11px var(--mono)}
+.checks li.ok{color:var(--txt)}.checks li.ok::before{content:"✓";background:var(--green);border-color:var(--green);color:var(--card)}
+.checks li.no{color:var(--red)}.checks li.no::before{content:"✕";background:var(--red);border-color:var(--red);color:var(--card)}
+.stepn{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--txt);color:var(--bg);font:600 13px var(--mono);margin-right:8px;vertical-align:3px}
+
+/* exam paper */
+.paper{position:relative;margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:20px 16px 24px 48px;box-shadow:var(--shadow)}
+.paper::before{content:"";position:absolute;top:0;bottom:0;left:34px;width:1px;background:var(--accent);opacity:.5}
+.paper header{border-bottom:2px solid var(--txt);padding-bottom:10px;margin-bottom:8px}
+.paper header h3{font-weight:600;font-size:22px;margin:0}
+.paper header p{margin:2px 0 0;font:12px var(--mono);color:var(--dim)}
+.paper ol{margin:0;padding-left:2.2em;font:16px/32px var(--serif);background-image:repeating-linear-gradient(transparent 0 31px,var(--soft) 31px 32px)}
+.paper li{overflow-wrap:anywhere}
+.paper li::marker{font:12px var(--mono);color:var(--dim)}
 
 /* map */
-#map{display:grid;grid-template-columns:repeat(25,1fr);gap:3px;margin:6px 0 10px}
-#map i{aspect-ratio:1;border-radius:2px;background:var(--cell);cursor:pointer;transition:transform .15s var(--ease),background .3s}
-#map:not(.in) i{opacity:0}
-#map.in i{animation:cell .4s var(--ease) backwards;animation-delay:var(--d)}
-@keyframes cell{from{opacity:0;transform:translateY(-4px)}}
-#map i:hover{transform:scale(1.4);z-index:1}
-#map i.off{background:var(--amber)}
-#map i.open{background:var(--green);animation:ink .5s var(--ease)}
-#map i.suspect{background:var(--red);outline:2px solid var(--red);outline-offset:2px;animation:mark 1s steps(2) 3}
-#map i.sel{outline:2px solid var(--txt);outline-offset:1px}
-@keyframes ink{from{transform:scale(.4)}}
+.map{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:3px;margin:6px 0 10px}
+.map i{aspect-ratio:1;border-radius:2px;background:var(--cell);transition:background .3s}
+.map i.off{background:var(--amber)}
+.map i.maybe{background:var(--red-bg);outline:1px solid var(--red)}
+.map i.suspect{background:var(--red);outline:2px solid var(--red);outline-offset:1px;animation:mark 1s steps(2) 3;position:relative;z-index:1}
 @keyframes mark{50%{outline-color:transparent}}
+@media (max-width:480px){.map{gap:2px}}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
-.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
-#sel{font-weight:600;margin-top:12px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c);vertical-align:-1px}
 
-textarea{width:100%;height:120px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.6 var(--mono);resize:vertical;transition:border-color .2s}
-textarea:focus{border-color:var(--txt)}
-.result{display:grid;grid-template-columns:96px 1fr 70px;gap:10px;align-items:center;margin:10px 0;font-size:14px}
-.result span:last-child{font-family:var(--mono);font-size:13px}
-.track{height:8px;background:var(--soft);border-radius:2px;overflow:hidden}
+/* leak results */
+.result{display:grid;grid-template-columns:minmax(80px,auto) 1fr 64px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.result span:last-child{font-family:var(--mono);font-size:13px;text-align:right}
+.track{height:10px;background:var(--soft);border-radius:2px;overflow:hidden}
 .track b{display:block;height:100%;width:0;background:var(--dim);transition:width .9s var(--ease)}
 .result:first-child .track b{background:var(--accent)}
-#log{max-height:260px;overflow:auto;margin:0;padding:0;list-style:none}
-#log li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line);font-size:15px}
-#log li.new{animation:fade .5s var(--ease)}
-#log li:last-child{border:0}#log li.bad{color:var(--red)}
-#log code{font:12px var(--mono);color:var(--dim)}
-.full{grid-column:1/-1}
-footer{text-align:center;color:var(--dim);font:12px var(--mono);padding:0 16px 40px}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:14px}
+.explain div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.explain strong{display:block;font:600 24px var(--serif)}
+.explain span{font-size:14px;color:var(--dim)}
+
+/* audit */
+.log{max-height:320px;overflow:auto;margin:10px 0 0;padding:0;list-style:none;overscroll-behavior:contain}
+.log li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line);font-size:15px;min-width:0}
+.log li span{min-width:0;overflow-wrap:anywhere}
+.log li:last-child{border:0}.log li.bad{color:var(--red)}
+.log code{font:12px var(--mono);color:var(--dim);flex:none}
+
+/* users table: cards on phones */
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--dim);padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}
+.tbl td{padding:10px 8px 10px 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
+.tbl td:first-child{font-family:var(--mono)}
+@media (max-width:560px){
+  .tbl thead{display:none}
+  .tbl tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-bottom:1px dashed var(--line)}
+  .tbl td{border:0;padding:0}
+  .tbl td:nth-child(3),.tbl td:nth-child(4){font-size:12px;color:var(--dim)}
+  .tbl td:nth-child(2){text-align:right}
+}
+
+footer{text-align:center;color:var(--dim);font:12px var(--mono);padding:40px 16px calc(40px + var(--safe-b))}
+
+@media (max-width:560px){
+  body{font-size:16px}
+  .card{padding:20px 16px;border-radius:12px}
+  .bar{padding:6px 12px;gap:6px}
+  .brand{font-size:19px}
+  .hide-sm{display:none!important}
+  .hero{padding-top:44px}
+  #ghost{height:250px}
+  .stamp{font-size:17px;right:12px;top:12px}
+  .row>button{flex:1 1 auto}
+}
 
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto}
-  .hero h1 .w>span{transform:none}.hero p,.cta,#ghost{opacity:1}.under path{stroke-dashoffset:0}
-  #map:not(.in) i{opacity:1}.js section.rv{opacity:1;transform:none}.stamp{opacity:.9}
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .hero h1 .w>span{transform:none}.hero .sub,.cta,#ghost{opacity:1}.under path{stroke-dashoffset:0}
+  .js .rv{opacity:1;transform:none}.stamp{opacity:.9;transform:rotate(-8deg)}
+  .top::after{display:none}
 }
 </style>
 </head>
 <body>
-<nav><div class="bar-in">
-  <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a8 8 0 0 0-8 8v11l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2L20 21V10a8 8 0 0 0-8-8Zm-3 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm6 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>Ghost Paper</span>
-  <span class="chip" id="pClock"></span><span class="chip" id="pRel"></span><span class="chip" id="pAudit"></span>
-  <button id="reset">Start over</button>
-</div></nav>
-
-<header class="hero">
-  <h1 id="title">Exam papers that <span class="grad">can’t leak</span> quietly.</h1>
-  <p>Locked until exam time. Opened only when 3 of 5 trustees agree. Works without internet. And if a paper leaks, we find where it came from.</p>
-  <div class="cta"><a href="#demo">Try it <span>↓</span></a></div>
-  <canvas id="ghost" aria-label="An exam paper made of particles. Move the mouse over it."></canvas>
-  <p class="hint">Touch the paper. Click it. Scroll down.</p>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#/" aria-label="Ghost Paper, home"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a8 8 0 0 0-8 8v11l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2L20 21V10a8 8 0 0 0-8-8Zm-3 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm6 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>Ghost Paper</a>
+    <span class="chip hide-sm" id="hRel" hidden></span>
+    <span class="who" id="who" hidden><span class="sr">Signed in as</span><b id="whoName"></b><span id="whoRole"></span></span>
+    <a class="btn" id="hDash" href="#/dashboard" hidden>Dashboard</a>
+    <a class="btn primary" id="hLogin" href="#/login">Sign in</a>
+    <button id="hOut" class="ghostbtn" hidden>Log out</button>
+  </div>
+  <div class="net" id="net" role="status" hidden>Can’t reach the server. Retrying…</div>
 </header>
 
-<div class="marquee" aria-hidden="true"><div id="mq"></div></div>
+<!-- ================= PUBLIC LANDING ================= -->
+<main id="v-home" class="view">
+  <section class="hero">
+    <p class="team">Team Z · ASTRA 2026 · VertechX14</p>
+    <h1 id="title" tabindex="-1">Exam papers that <span class="grad">can’t leak</span> quietly.</h1>
+    <p class="sub">Every centre gets its own paper. It stays locked until exam time, opens only when 3 of 5 trustees agree, works without internet, and if a page leaks we trace it back.</p>
+    <div class="cta"><button class="primary" id="goHow">See how it moves ↓</button><a class="btn" href="#/login">Sign in</a></div>
+    <canvas id="ghost" aria-hidden="true"></canvas>
+    <p class="tip" aria-hidden="true">Touch the paper.</p>
+  </section>
 
-<div class="wrap" id="demo">
-  <ol class="steps" aria-label="Demo progress">
-    <li id="s1"><b>1</b>Lock</li><li id="s2"><b>2</b>Release</li><li id="s3"><b>3</b>Unlock</li><li id="s4"><b>4</b>Catch the leak</li>
-  </ol>
+  <div class="wrap">
+    <p class="livehead"><span class="pulse" aria-hidden="true"></span>Live from this server</p>
+    <div class="strip" data-strip></div>
 
-  <div class="grid">
-    <section class="rv">
-      <p class="eyebrow">Step 1 and 2</p>
-      <h2>Nobody opens early. Nobody opens alone.</h2>
-      <p class="lead">Each trustee holds one piece of the key. Three pieces, at exam time, unlock the papers.</p>
-      <div class="vault">
-        <svg id="lock" viewBox="0 0 84 96" aria-hidden="true">
-          <path class="shackle" d="M20 44V28a22 22 0 0 1 44 0v16" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
-          <rect class="body" x="6" y="42" width="72" height="52" rx="14" fill="var(--txt)"/>
-          <circle cx="42" cy="64" r="7" fill="var(--card)"/><rect x="39" y="66" width="6" height="14" rx="3" fill="var(--card)"/>
-        </svg>
-        <div><div class="pieces" id="pieces"></div><p id="pieceTxt">0 of 3 key pieces</p></div>
-      </div>
-      <div class="seg" role="group" aria-label="Clock"><button id="early">Before exam</button><button id="exam">Exam time</button></div>
-      <div class="row" id="trustees"></div>
-      <div class="row"><button class="primary" id="release">Release papers</button></div>
-      <div class="msg" id="relMsg" role="status"></div>
-      <div class="stat" id="fair"></div>
-      <p class="fine">Public fingerprint of all 500 papers: <span id="root"></span></p>
-    </section>
-
-    <section class="rv">
-      <p class="eyebrow">Step 3</p>
-      <h2>Every centre opens only its own paper.</h2>
-      <p class="lead">Pick a centre. Offline centres get a code by text message, small enough for one SMS.</p>
-      <div id="map" role="grid" aria-label="500 exam centres"></div>
-      <div class="legend"><span style="--c:var(--cell)">Online</span><span style="--c:var(--amber)">Offline</span><span style="--c:var(--green)">Unlocked</span><span style="--c:var(--red)">Leak source</span></div>
-      <div id="sel"></div>
-      <div class="row">
-        <button class="primary" id="open">Unlock this centre</button>
-        <button id="prove">Check it wasn’t swapped</button>
-      </div>
-      <div class="row">
-        <button class="danger" id="steal">Try a stolen code</button>
-        <button class="danger" id="forge">Try a fake code</button>
-      </div>
-      <div class="msg" id="cMsg" role="status"></div>
-    </section>
-
-    <section class="full rv">
-      <p class="eyebrow">Step 4</p>
-      <h2>Someone leaked questions. Who?</h2>
-      <p class="lead">Every centre’s paper is different, so leaked questions point back to where they came from, even when edited, mixed, or padded with fakes.</p>
-      <div class="row">
-        <button data-k="one">Leak 1 question</button>
-        <button data-k="partial">Leak with edits and a fake</button>
-        <button data-k="mixed">Leak from two centres</button>
-      </div>
-      <textarea id="leakText" aria-label="Leaked questions, one per line" placeholder="Or paste leaked questions here, one per line"></textarea>
-      <div class="row"><button class="primary" id="investigate">Find the source</button></div>
-      <div class="msg" id="verdict" role="status"></div>
-      <div id="bars"></div>
-    </section>
-
-    <section class="full rv">
-      <p class="eyebrow">Always on</p>
-      <h2>A record nobody can rewrite.</h2>
-      <p class="lead">Every action is chained to the one before it. Change or delete any line and the record shows it.</p>
-      <ul id="log"></ul>
-    </section>
+    <div class="nums" id="nums">
+      <div><strong data-n="500">0</strong><span>different papers</span></div>
+      <div><strong data-n="0" data-dec="2" id="gapN">0</strong><span>max gap in expected marks</span></div>
+      <div><strong data-n="105">0</strong><span>bytes in the unlock SMS</span></div>
+      <div><strong data-n="3" data-suffix=" of 5">0</strong><span>trustees needed to open</span></div>
+    </div>
   </div>
-</div>
-<footer>Ghost Paper · ASTRA 2026 · built for VertechX14</footer>
+
+  <div class="marquee" aria-hidden="true"><div id="mq"></div></div>
+
+  <div class="wrap">
+    <section class="card how rv" id="how" aria-labelledby="howT">
+      <p class="eyebrow">How it moves</p>
+      <h2 id="howT">From question bank to caught leak, in ten steps.</h2>
+      <p class="lead">Follow one paper through the system. A green dot means that step has really happened on this server right now.</p>
+      <div class="flow" id="flow">
+        <svg id="flowSvg" aria-hidden="true"></svg>
+        <ol id="stages" aria-label="The ten steps"></ol>
+      </div>
+      <p class="caption" id="caption" aria-live="off"></p>
+      <div class="flowbar">
+        <span class="count" id="fCount">Step 1 of 10</span>
+        <button id="fPrev" aria-label="Previous step">← Back</button>
+        <button id="fPlay" aria-pressed="false">Play</button>
+        <button id="fNext" aria-label="Next step">Next →</button>
+      </div>
+    </section>
+
+    <div class="grid" style="margin-top:18px">
+      <section class="card rv">
+        <p class="eyebrow">Who does what</p>
+        <h2>Five kinds of people, five desks.</h2>
+        <div class="roles">
+          <div><b>Exam controller</b><span>Watches the whole board.</span></div>
+          <div><b>Trustees ×5</b><span>Each holds one key piece. Three must agree.</span></div>
+          <div><b>Registrar</b><span>Hands each centre its secret, on paper.</span></div>
+          <div><b>Centres ×500</b><span>Open their own paper, in their own browser.</span></div>
+          <div><b>Investigator</b><span>Traces leaked questions to a centre.</span></div>
+        </div>
+        <div class="row"><a class="btn primary" href="#/login">Sign in to a desk</a></div>
+      </section>
+      <section class="card rv">
+        <p class="eyebrow">Honest limits</p>
+        <h2>What software can’t stop.</h2>
+        <ul class="limits">
+          <li>Three trustees who all cheat together could open early.</li>
+          <li>Nobody can stop a phone photo of an opened paper. We trace the copy, not the person.</li>
+          <li>Retyping a leak strips the invisible marks; one retyped question still narrows it to about 15 centres.</li>
+          <li>A wrong server clock means a wrong release time.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- ================= LOGIN ================= -->
+<main id="v-login" class="view" hidden>
+  <div class="wrap">
+    <div class="sheet">
+      <section class="card login">
+        <p class="eyebrow">Sign in</p>
+        <h1 tabindex="-1">Who’s at the desk?</h1>
+        <p class="lead">Use the login you were given. Each person sees only their own job.</p>
+        <form id="loginForm" novalidate>
+          <label for="lu">Username</label>
+          <input id="lu" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+          <label for="lp">Password</label>
+          <div class="pw"><input id="lp" name="password" type="password" autocomplete="current-password" required><button type="button" id="lpShow" aria-pressed="false" aria-controls="lp">Show</button></div>
+          <div class="msg" id="loginMsg" role="alert"></div>
+          <div class="row"><button class="primary wide" type="submit" id="loginBtn">Sign in</button></div>
+        </form>
+      </section>
+      <section class="card" id="demoPanel" hidden>
+        <p class="eyebrow">Demo server</p>
+        <h2>Demo logins</h2>
+        <p class="lead">Tap one to sign in as that person. These accounts exist only on the demo laptop.</p>
+        <div class="demo-grid" id="demoGrid"></div>
+        <p class="fine" id="demoNote"></p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- ================= DASHBOARD ================= -->
+<main id="v-dash" class="view" hidden>
+  <div class="wrap">
+    <div class="dash-head">
+      <p class="eyebrow" id="dRole"></p>
+      <h1 id="dTitle" tabindex="-1"></h1>
+      <p class="lead" id="dLead"></p>
+    </div>
+    <div class="strip" data-strip></div>
+    <div class="grid" id="dash"></div>
+    <details class="card acct" id="acct">
+      <summary>Change my password</summary>
+      <p class="lead" id="acctLead">New password: 10 characters or more.</p>
+      <form id="pwForm" novalidate>
+        <label for="pwOld">Current password</label><input id="pwOld" type="password" autocomplete="current-password">
+        <label for="pwNew">New password <span class="hint">(10+ characters)</span></label><input id="pwNew" type="password" autocomplete="new-password" minlength="10">
+        <div class="row"><button class="primary" type="submit">Change password</button></div>
+        <div class="msg" id="pwMsg" role="status"></div>
+      </form>
+    </details>
+  </div>
+</main>
+
+<footer>Ghost Paper · Team Z · ASTRA 2026 · built for VertechX14</footer>
+
+<!-- ================= ROLE TEMPLATES ================= -->
+<template id="t-trustee">
+  <section class="card full">
+    <p class="eyebrow">Your key piece</p>
+    <h2>Approve the release</h2>
+    <p class="lead">At exam time, three of five trustees each hand in their piece. Three pieces rebuild the key. Your piece is checked against a fingerprint; the server never kept the piece itself.</p>
+    <div class="vault">
+      <svg class="lock" data-lock viewBox="0 0 84 96" aria-hidden="true">
+        <path class="shackle" d="M20 44V28a22 22 0 0 1 44 0v16" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+        <rect class="body" x="6" y="42" width="72" height="52" rx="14"/>
+        <circle cx="42" cy="64" r="7" fill="var(--card)"/><rect x="39" y="66" width="6" height="14" rx="3" fill="var(--card)"/>
+      </svg>
+      <div><div class="seats5" data-seats role="img"></div><p class="fine" data-seattxt></p></div>
+    </div>
+    <label for="share">Your key piece <span class="hint">(64 hex characters, kept offline until today)</span></label>
+    <textarea id="share" rows="2" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="paste your share here"></textarea>
+    <div class="row">
+      <button class="primary" id="approve">Approve release</button>
+      <button id="fillShare" data-demo hidden>Fill my demo share</button>
+    </div>
+    <div class="msg" id="tMsg" role="status" aria-live="polite"></div>
+  </section>
+</template>
+
+<template id="t-centre">
+  <section class="card full">
+    <div class="row" style="margin:0 0 4px;align-items:center"><span class="badge" id="cNet"></span><span class="badge" id="cRel"></span></div>
+    <p class="lead" style="margin:10px 0 0">Your locked paper was downloaded days ago. At exam time you need two things: the release code (one SMS) and your own credential (handed to you on paper). The unlock runs inside this browser, so your credential never leaves this device.</p>
+  </section>
+
+  <section class="card">
+    <h2><span class="stepn">1</span>Check your bundle</h2>
+    <p class="lead">Your browser recomputes the paper’s fingerprint and checks it against the one published for all 500 papers. Nobody has to trust the server.</p>
+    <div class="row"><button id="verify">Verify my bundle</button></div>
+    <div class="msg" id="vMsg" role="status"></div>
+    <p class="fine" id="vRoot"></p>
+  </section>
+
+  <section class="card">
+    <h2><span class="stepn">2</span>Release code</h2>
+    <p class="lead">Arrives as one text message once 3 trustees approve. Offline? Type in the SMS you received.</p>
+    <div class="row"><button id="getCode">Get release code</button></div>
+    <div class="sms"><small>SMS · <span id="codeBytes">105 bytes</span></small>
+      <label for="code" class="sr">Release code</label>
+      <textarea id="code" rows="3" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="code appears here after release"></textarea>
+    </div>
+    <div class="msg" id="codeMsg" role="status"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="stepn">3</span>Your credential</h2>
+    <p class="lead">The registrar hands this over on paper before exam day. It stays on this device.</p>
+    <label for="cred">Credential <span class="hint">(64 hex characters)</span></label>
+    <textarea id="cred" rows="2" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+    <div class="row"><button id="fillCred" data-demo hidden>Fill my demo credential</button></div>
+    <div class="msg" id="credMsg" role="status"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="stepn">4</span>Open the paper</h2>
+    <p class="lead">Checks the code’s signature, that it’s yours, that it’s exam time, then rebuilds the key with your credential and decrypts.</p>
+    <div class="row"><button class="primary" id="unlock">Unlock paper</button></div>
+    <ol class="checks" id="checks">
+      <li>Code signed by the exam board</li><li>Code is for this centre</li><li>Exam time reached</li><li>Key rebuilt with your credential</li><li>Paper decrypted</li>
+    </ol>
+    <div class="msg" id="uMsg" role="status" aria-live="polite"></div>
+    <div class="row">
+      <button class="danger" id="tamper">Try a tampered code</button>
+      <button class="danger" id="steal">Try another centre’s code</button>
+    </div>
+  </section>
+
+  <section class="card full" id="paperCard" hidden>
+    <p class="eyebrow">Your paper</p>
+    <h2>Opened in this browser.</h2>
+    <div class="paper" id="paper"></div>
+  </section>
+</template>
+
+<template id="t-registrar">
+  <section class="card">
+    <p class="eyebrow">Credential hand-over</p>
+    <h2>Look up a centre</h2>
+    <p class="lead">Each centre has one secret credential. You print it and hand it to the centre in person. Every lookup is written to the audit record.</p>
+    <form id="regForm" novalidate>
+      <label for="regC">Centre number <span class="hint">(0 to 499)</span></label>
+      <input id="regC" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 42">
+      <div class="row"><button class="primary" type="submit">Look up</button></div>
+    </form>
+    <div class="msg" id="regMsg" role="status"></div>
+  </section>
+  <section class="card" id="regOut" hidden>
+    <p class="eyebrow">For centre <span id="regNum"></span> only</p>
+    <h2>Credential</h2>
+    <div class="box"><span class="hex" id="regHex"></span><button class="copy" id="regCopy">Copy</button></div>
+    <p class="fine">Real hand-over is on paper, never by email or chat. Whoever holds this plus the release SMS can open this one centre’s paper, and only after exam time.</p>
+  </section>
+</template>
+
+<template id="t-investigator">
+  <section class="card full">
+    <p class="eyebrow">Leak detective</p>
+    <h2>Someone leaked questions. Where from?</h2>
+    <p class="lead">Every centre’s paper is a different mix with invisible marks, so leaked lines point back to where they came from, even when edited, mixed, or padded with fakes.</p>
+    <div class="row" id="leakDemo" data-demo hidden>
+      <button data-k="one">Leak 1 question</button>
+      <button data-k="partial">Leak with edits and a fake</button>
+      <button data-k="mixed">Leak from two centres</button>
+    </div>
+    <label for="leakText">Leaked questions <span class="hint">(one per line)</span></label>
+    <textarea id="leakText" rows="6" placeholder="Paste leaked questions here, one per line"></textarea>
+    <div class="row"><button class="primary" id="investigate">Find the source</button></div>
+    <div class="msg" id="verdict" role="status" aria-live="polite"></div>
+    <div id="bars"></div>
+    <div class="explain" id="explain" hidden></div>
+  </section>
+  <section class="card">
+    <p class="eyebrow">500 centres</p>
+    <h2>Where it points</h2>
+    <div class="map" id="map" role="img" aria-label="Map of 500 exam centres"></div>
+    <div class="legend"><span style="--c:var(--cell)">Online</span><span style="--c:var(--amber)">Offline</span><span style="--c:var(--red)">Leak source</span><span style="--c:var(--red-bg)">Also possible</span></div>
+  </section>
+  <section class="card" data-audit></section>
+</template>
+
+<template id="t-audit">
+  <p class="eyebrow">Always on</p>
+  <h2>A record nobody can rewrite.</h2>
+  <p class="lead">Every action is chained to the one before it. Change or delete any line and the chain breaks.</p>
+  <div class="row" style="margin-top:0;align-items:center"><span class="badge" data-av>Checking…</span><button data-ar>Refresh</button></div>
+  <p class="fine" data-ah></p>
+  <ul class="log" data-al></ul>
+</template>
+
+<template id="t-admin">
+  <section class="card">
+    <p class="eyebrow">Overview</p>
+    <h2>The whole board</h2>
+    <div class="numgrid" id="aNums"></div>
+    <p class="fine" id="aRoot"></p>
+  </section>
+  <section class="card" id="aDemo" data-demo hidden>
+    <p class="eyebrow">Demo controls</p>
+    <h2>Drive the clock</h2>
+    <p class="lead">Only on the demo server. A real server uses the real time.</p>
+    <div class="row">
+      <button class="primary" id="aJump">Jump to exam time</button>
+      <button id="aEarly">Back to before exam</button>
+    </div>
+    <div class="row"><button class="danger" id="aReset">Reset the demo</button></div>
+    <div class="msg" id="aMsg" role="status" aria-live="polite"></div>
+  </section>
+  <section class="card full">
+    <p class="eyebrow">People</p>
+    <h2>Users</h2>
+    <table class="tbl"><thead><tr><th>Username</th><th>Role</th><th>Centre</th><th>Last sign-in</th></tr></thead><tbody id="aUsers"></tbody></table>
+    <div class="msg" id="aUMsg" role="status"></div>
+  </section>
+  <section class="card full" data-audit></section>
+</template>
 
 <script>
-const $ = id => document.getElementById(id);
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let st, centre = 0, truth = null, inv = null, unlocked = false, caught = false, lastHash = null, wasReleased = false;
-const asInvestigator = async () => ({"X-Investigator-Key": inv ??= (await api("/demo/secrets/0")).investigator});
+const S = {state: null, flow: null, me: null, route: "", demoAccounts: null, mustChange: false, onTick: null};
+const ROLE = {admin: "Exam controller", trustee: "Trustee", registrar: "Registrar", centre: "Centre", investigator: "Investigator"};
+const fmt = n => typeof n === "number" ? n.toLocaleString("en-IN") : (n ?? "–");
 
-async function api(path, body, headers) {
-  const r = await fetch(path, body === undefined ? {headers} :
-    {method: "POST", headers: {"Content-Type": "application/json", ...headers}, body: JSON.stringify(body)});
+/* ---------- network ---------- */
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const NO_EXPIRE = /^\/(auth\/login|auth\/password|trustee\/approve)/;
+async function api(path, body) {
+  const opt = {credentials: "same-origin", headers: {Accept: "application/json"}};
+  if (body !== undefined) {
+    opt.method = "POST"; opt.body = JSON.stringify(body);
+    opt.headers["Content-Type"] = "application/json"; opt.headers["X-GP"] = "1";
+  }
+  let r;
+  try { r = await fetch(path, opt); } catch { throw new ApiError(0, "Can’t reach the server. Check the connection and try again."); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "request failed " + r.status);
+  if (!r.ok) {
+    const d = j.detail, msg = typeof d === "string" ? d : Array.isArray(d) ? "Please check what you typed." : `Request failed (${r.status}).`;
+    if (r.status === 401 && S.me && !NO_EXPIRE.test(path)) sessionGone();
+    throw new ApiError(r.status, msg);
+  }
   return j;
 }
-function say(id, text, cls) {
-  const el = $(id); el.textContent = text; el.className = "msg " + (cls || "");
-  if (text && !calm) el.animate([{opacity: 0, transform: "translateY(8px)"}, {opacity: 1, transform: "none"}], {duration: 450, easing: "cubic-bezier(.16,1,.3,1)"});
+const missing = e => e.status === 404 && /^not found$/i.test(e.message);
+function nice(e) {
+  if (missing(e)) return "This part of the server isn’t switched on yet.";
+  if (e.status === 429) return "Too many tries. Wait a few minutes, then try again.";
+  if (e.status === 401 && /sign in/i.test(e.message)) return "Please sign in again.";
+  if (e.status === 403 && /role/i.test(e.message)) return "Your role can’t do that.";
+  const m = e.message || "Something went wrong.";
+  return m[0].toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? "" : ".");
 }
-function chip(id, text, cls) { $(id).textContent = text; $(id).className = "chip " + (cls || ""); }
-const friendly = m => ({"before release time": "It’s not exam time yet.", "not released": "Papers aren’t released yet.",
-  "open refused": "The code didn’t match this centre."}[m] || m.replace(/^need 3 approvals, have (\d)$/, "Needs 3 trustees. Only $1 so far."));
+async function loadState() {
+  try { S.state = await api("/api/state"); }
+  catch (e) { if (missing(e)) S.state = await api("/state"); else throw e; }
+  return S.state;
+}
+async function loadFlow() { try { S.flow = await api("/flow"); } catch { S.flow = null; } return S.flow; }
 
-const LABEL = {approve: e => `Trustee ${e.t} approved`, release: () => "Papers released", open: e => `Centre ${e.c} unlocked`,
-  open_denied: e => `Blocked attempt at centre ${e.c}`, demo_reset: () => "Demo restarted"};
+/* ---------- small helpers ---------- */
+function say(el, text, cls) {
+  el = typeof el === "string" ? $("#" + el) : el; if (!el) return;
+  el.textContent = text; el.className = "msg " + (cls || "");
+  if (text && !calm) el.animate([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none"}], {duration: 400, easing: "cubic-bezier(.16,1,.3,1)"});
+}
+function busy(btn, fn) {
+  return async (...a) => {
+    if (btn.classList.contains("busy")) return;
+    btn.classList.add("busy"); btn.setAttribute("aria-busy", "true");
+    try { await fn(...a); } finally { btn.classList.remove("busy"); btn.removeAttribute("aria-busy"); }
+  };
+}
+function stamp(card, text, color) {
+  if (!card) return;
+  card.querySelector(".stamp")?.remove();
+  const s = document.createElement("div"); s.className = "stamp"; s.textContent = text; s.style.setProperty("--c", `var(${color})`);
+  s.setAttribute("aria-hidden", "true");
+  card.append(s); card.classList.remove("thud"); void card.offsetWidth; card.classList.add("thud");
+  setTimeout(() => s.remove(), 3200);
+}
+function shake(el) { if (!el || calm) return; el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); }
+function countUp(el, to, dec = 0, suffix = "") {
+  const out = v => el.textContent = v.toFixed(dec) + suffix;
+  if (calm) return out(to);
+  const t0 = performance.now(), d = 1400;
+  const f = t => { const k = Math.min(1, (t - t0) / d); out(to * (1 - Math.pow(1 - k, 4))); if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+async function copyText(text, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const t = document.createElement("textarea"); t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.append(t); t.select(); try { ok = document.execCommand("copy"); } catch {} t.remove();
+  }
+  if (btn) { const was = btn.textContent; btn.textContent = ok ? "Copied" : "Copy failed"; setTimeout(() => btn.textContent = was, 1400); }
+}
+function fmtDur(s) {
+  s = Math.max(0, Math.round(s));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${x}s` : `${x}s`;
+}
+const examTime = s => s && s.clock >= s.release_time;
+const clockText = s => !s ? "–" : examTime(s) ? "Exam time" : `${fmtDur(s.release_time - s.clock)} to go`;
+const short = h => h ? h.slice(0, 8) + "…" + h.slice(-4) : "–";
+const nApprovals = s => Array.isArray(s?.approvals) ? s.approvals.length : (s?.approvals ?? 0);
+function fmtWhen(v) {
+  if (v === null || v === undefined || v === "" || v === 0) return "never";
+  if (typeof v === "number") return v > 1e9 ? new Date(v * 1000).toLocaleString() : `demo clock ${v}`;
+  return String(v);
+}
 
-/* ---------- motion helpers ---------- */
-// hero words rise one by one
+/* bytes */
+const hex2b = h => {
+  h = String(h).replace(/\s+/g, "");
+  if (h.length % 2 || /[^0-9a-f]/i.test(h)) throw new Error("not hex");
+  return Uint8Array.from(h.match(/../g) || [], x => parseInt(x, 16));
+};
+const b2hex = b => [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+const b64 = s => Uint8Array.from(atob(String(s).replace(/\s+/g, "")), c => c.charCodeAt(0));
+const cat = (...parts) => { const o = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o; };
+const sha256 = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+const cryptoOK = () => window.isSecureContext && !!(window.crypto && crypto.subtle);
+const NO_CRYPTO = "This browser only allows these crypto checks on https or localhost. Open the site over https and try again.";
+
+/* ---------- status strip (landing + dashboard) ---------- */
+function buildStrips() {
+  $$("[data-strip]").forEach(el => {
+    el.innerHTML = `<div><span class="k">Trustees in</span><span class="v" data-s="app">–</span></div>
+      <div><span class="k">Papers</span><span class="v" data-s="rel">–</span></div>
+      <div><span class="k">Fingerprint</span><button class="v" data-s="root" title="Copy the full Merkle root">–</button></div>
+      <div><span class="k">Clock</span><span class="v" data-s="clock">–</span></div>`;
+    el.setAttribute("role", "group"); el.setAttribute("aria-label", "Live status");
+    $("[data-s=root]", el).onclick = e => S.state && copyText(S.state.merkle_root, null).then(() => { e.currentTarget.textContent = "Copied"; setTimeout(paintStrips, 1200); });
+  });
+}
+function paintStrips() {
+  const s = S.state; if (!s) return;
+  const n = nApprovals(s), got = Array.isArray(s.approvals) ? s.approvals : [];
+  $$("[data-strip]").forEach(el => {
+    const a = $("[data-s=app]", el);
+    a.textContent = `${n} of 5`;
+    const seats = document.createElement("span"); seats.className = "seats"; seats.setAttribute("aria-hidden", "true");
+    for (let i = 1; i <= 5; i++) { const d = document.createElement("i"); if (got.includes(i)) d.className = "on"; seats.append(d); }
+    a.append(seats);
+    const r = $("[data-s=rel]", el); r.textContent = s.released ? "Released" : "Locked"; r.className = "v " + (s.released ? "ok" : "bad");
+    const root = $("[data-s=root]", el); root.textContent = short(s.merkle_root); root.setAttribute("aria-label", "Copy Merkle root " + s.merkle_root);
+    const c = $("[data-s=clock]", el); c.textContent = clockText(s); c.className = "v " + (examTime(s) ? "ok" : "");
+    c.title = `clock ${s.clock}, release at ${s.release_time}${s.demo ? " (demo clock)" : ""}`;
+  });
+  const h = $("#hRel"); h.hidden = false; h.textContent = s.released ? "Released" : examTime(s) ? "Exam time" : "Locked";
+  h.className = "chip hide-sm " + (s.released ? "ok" : examTime(s) ? "warn" : "");
+}
+
+/* ---------- header ---------- */
+function paintHeader() {
+  const me = S.me;
+  $("#who").hidden = !me; $("#hOut").hidden = !me; $("#hLogin").hidden = !!me || S.route === "login";
+  $("#hDash").hidden = !me || S.route === "dash";
+  if (me) {
+    $("#whoName").textContent = me.username;
+    $("#whoRole").textContent = ROLE[me.role] || me.role;
+    $("#who").title = `Signed in as ${me.username} (${ROLE[me.role] || me.role})`;
+  }
+}
+$("#hOut").onclick = busy($("#hOut"), async () => {
+  try { await api("/auth/logout", {}); } catch {}
+  S.me = null; localStorage.removeItem("gp_seen"); paintHeader(); location.hash = "#/";
+});
+function sessionGone() {
+  S.me = null; paintHeader();
+  if (S.route === "dash") { S.loginNote = "Your session ended. Please sign in again."; location.replace("#/login"); }
+}
+
+/* ---------- router ---------- */
+const ROUTES = {"#/": "home", "": "home", "#": "home", "#/login": "login", "#/dashboard": "dash"};
+function route() {
+  let r = ROUTES[location.hash];
+  if (!r) { history.replaceState(null, "", "#/"); r = "home"; }
+  if (r === "dash" && !S.me) { S.loginNote = S.loginNote || "Sign in to open your desk."; return location.replace("#/login"); }
+  if (r === "login" && S.me) return location.replace("#/dashboard");
+  const prev = S.route; S.route = r;
+  $$(".view").forEach(v => v.hidden = v.id !== "v-" + r);
+  paintHeader();
+  if (r === "login") renderLogin();
+  if (r === "dash") renderDash();
+  if (r === "home") S.onTick = homeTick; else if (r === "login") S.onTick = null;
+  if (prev) { scrollTo({top: 0}); $("#v-" + r + " h1")?.focus({preventScroll: true}); }
+  document.title = {home: "Ghost Paper · Team Z", login: "Sign in · Ghost Paper", dash: "Dashboard · Ghost Paper"}[r];
+}
+addEventListener("hashchange", route);
+
+/* ---------- polling ---------- */
+let failures = 0;
+async function tick(force) {
+  if (document.hidden && !force) return;
+  try { await loadState(); failures = 0; $("#net").hidden = true; }
+  catch (e) { if (++failures > 1 || e.status === 0) $("#net").hidden = false; return; }
+  paintStrips();
+  try { await S.onTick?.(); } catch {}
+}
+setInterval(tick, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+
+/* ================= LANDING ================= */
+// hero words rise one by one, then the red pencil underline
 (() => {
-  const h = $("title"); let i = 0;
+  const h = $("#title"); let i = 0;
   const wrapWords = (node, grad) => node.textContent.split(/(\s+)/).map(w => {
     if (!w.trim()) return document.createTextNode(w);
     const o = document.createElement("span"), s = document.createElement("span");
     o.className = "w" + (grad ? " grad" : ""); s.textContent = w; s.style.setProperty("--i", i++); o.append(s); return o;
   });
   h.replaceChildren(...[...h.childNodes].flatMap(n => wrapWords(n, n.nodeType === 1)));
-})();
-
-$("mq").innerHTML = (t => t + t)(["500 centres", "<b>3 of 5</b> trustees to open", "<b>1 SMS</b> unlocks offline", "every paper different",
-  "leaks traced to the centre", "record nobody can rewrite", "<b>0.48</b> max mark gap"].map(x => `<span>${x}</span><span>·</span>`).join(""));
-
-// cards slide in as you scroll
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .12});
-document.querySelectorAll(".rv,#map,.stat").forEach(el => io.observe(el));
-
-// red pencil underline under "can't leak"
-(() => {
-  const g = document.querySelectorAll("#title .grad");
-  const wrap = document.createElement("span"); wrap.className = "grad"; wrap.style.position = "relative";
+  const g = $$("#title .grad");
+  const wrap = document.createElement("span"); wrap.className = "grad"; wrap.style.position = "relative"; wrap.style.display = "inline-block";
   const stop = g[g.length - 1].nextSibling;
   g[0].before(wrap); let n = g[0]; while (n && n !== stop) { const nx = n.nextSibling; wrap.append(n); n = nx; }
   wrap.insertAdjacentHTML("beforeend", '<svg class="under" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path d="M4 20 C 90 8, 200 6, 396 14 M 30 26 C 140 18, 260 18, 380 22"/></svg>');
 })();
+$("#goHow").onclick = () => $("#how").scrollIntoView({behavior: calm ? "auto" : "smooth", block: "start"});
 
-// numbers count up
-function countUp(el, to, dec = 0, suffix = "") {
-  if (calm) return el.textContent = to.toFixed(dec) + suffix;
-  const t0 = performance.now(), d = 1400;
-  const f = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 4);
-    el.textContent = (to * e).toFixed(dec) + suffix; if (k < 1) requestAnimationFrame(f); };
-  requestAnimationFrame(f);
-}
+$("#mq").innerHTML = (t => t + t)(["500 centres", "<b>3 of 5</b> trustees to open", "<b>1 SMS</b> unlocks offline", "every paper different",
+  "leaks traced to the centre", "a record nobody can rewrite", "opened in the centre’s own browser"].map(x => `<span>${x}</span><span>·</span>`).join(""));
 
-// rubber stamp lands on a card: RELEASED, OPENED, VOID, SOURCE 60
-function stamp(card, text, color) {
-  card.querySelector(".stamp")?.remove();
-  const s = document.createElement("div"); s.className = "stamp"; s.textContent = text; s.style.setProperty("--c", `var(${color})`);
-  card.append(s); card.classList.remove("thud"); void card.offsetWidth; card.classList.add("thud");
-  setTimeout(() => s.remove(), calm ? 2500 : 3000);
-}
-const cardOf = id => $(id).closest("section");
-function busy(btn, fn) { return async () => { btn.classList.add("busy"); try { await fn(); } finally { btn.classList.remove("busy"); } }; }
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .08});
+$$(".rv").forEach(el => io.observe(el));
 
-/* ---------- ghost paper: the hero sheet is ~1,400 particles ---------- */
+new IntersectionObserver((es, o) => {
+  if (!es[0].isIntersecting) return; o.disconnect();
+  $$("#nums [data-n]").forEach(el => countUp(el, +el.dataset.n, +(el.dataset.dec || 0), el.dataset.suffix || ""));
+}).observe($("#nums"));
+api("/fairness").then(f => {
+  const gap = Math.max(...f.map(x => x.max - x.min));
+  if (isFinite(gap)) { $("#gapN").dataset.n = gap; if ($("#gapN").textContent !== "0") $("#gapN").textContent = gap.toFixed(2); }
+}).catch(() => {});
+
+/* ghost paper: the hero sheet is ~1,400 particles */
 (() => {
-  const cv = $("ghost"), g = cv.getContext("2d");
-  let rnd = (s => () => (s = (s + 0x6D2B79F5) | 0, s = Math.imul(s ^ s >>> 15, s | 1), s ^= s + Math.imul(s ^ s >>> 7, s | 61), ((s ^ s >>> 14) >>> 0) / 4294967296))(2026);
-  let W, H, P = [], mouse = {x: -1e4, y: -1e4}, live = true, kick = 0;
+  const cv = $("#ghost"), g = cv.getContext("2d");
+  const rnd = (s => () => (s = (s + 0x6D2B79F5) | 0, s = Math.imul(s ^ s >>> 15, s | 1), s ^= s + Math.imul(s ^ s >>> 7, s | 61), ((s ^ s >>> 14) >>> 0) / 4294967296))(2026);
+  let W, H, P = [], mouse = {x: -1e4, y: -1e4}, live = false, kick = 0, C;
   function build() {
-    const dpr = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
+    const dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
+    if (!W || !H) return;
     cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const pw = 220, ph = 290, ox = (W - pw) / 2, oy = (H - ph) / 2, s = 7, old = P; P = [];
+    const sc = Math.min(1, (H - 10) / 290), pw = 220 * sc, ph = 290 * sc, ox = (W - pw) / 2, oy = (H - ph) / 2, s = 7 * sc, old = P; P = [];
     const add = (x, y, c, r) => { const o = old[P.length];
-      P.push({hx: ox + x, hy: oy + y, x: o ? o.x : W / 2 + (rnd() - .5) * W * 1.6, y: o ? o.y : H / 2 + (rnd() - .5) * H * 1.6,
-        vx: 0, vy: 0, c, r, k: rnd()}); };
-    for (let x = 0; x <= pw; x += s) { add(x, 0, 0, 1.4); add(x, ph, 0, 1.4); }          // edges
-    for (let y = s; y < ph; y += s) { add(0, y, 0, 1.4); add(pw, y, 0, 1.4); }
-    for (let x = 18; x < 150; x += 4) for (let y = 20; y <= 28; y += 4) add(x, y, 1, 1.5); // title
-    for (let y = 52, n = 1; y < ph - 50; y += 17, n++) {                                    // question lines
-      const len = 90 + rnd() * 100; add(16, y, 2, 2.2);
-      for (let x = 28; x < 28 + len; x += 4) add(x, y, 3, 1.1);
-    }
-    for (let a = 0; a < Math.PI * 2; a += .25) add(pw - 34 + Math.cos(a) * 16, ph - 32 + Math.sin(a) * 16, 4, 1.6); // seal
-    for (let a = 0; a < Math.PI * 2; a += .5) add(pw - 34 + Math.cos(a) * 8, ph - 32 + Math.sin(a) * 8, 4, 1.6);
+      P.push({hx: ox + x * sc, hy: oy + y * sc, x: o ? o.x : W / 2 + (rnd() - .5) * W * 1.6, y: o ? o.y : H / 2 + (rnd() - .5) * H * 1.6, vx: 0, vy: 0, c, r, k: rnd()}); };
+    for (let x = 0; x <= 220; x += 7) { add(x, 0, 0, 1.4); add(x, 290, 0, 1.4); }
+    for (let y = 7; y < 290; y += 7) { add(0, y, 0, 1.4); add(220, y, 0, 1.4); }
+    for (let x = 18; x < 150; x += 4) for (let y = 20; y <= 28; y += 4) add(x, y, 1, 1.5);
+    for (let y = 52; y < 240; y += 17) { const len = 90 + rnd() * 100; add(16, y, 2, 2.2); for (let x = 28; x < 28 + len; x += 4) add(x, y, 3, 1.1); }
+    for (let a = 0; a < Math.PI * 2; a += .25) add(186 + Math.cos(a) * 16, 258 + Math.sin(a) * 16, 4, 1.6);
+    for (let a = 0; a < Math.PI * 2; a += .5) add(186 + Math.cos(a) * 8, 258 + Math.sin(a) * 8, 4, 1.6);
+    void s;
   }
   const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  let C;
-  const colors = () => C = [css("--dim"), css("--txt"), css("--accent"), css("--txt"), wasReleased ? css("--green") : css("--accent")];
+  const colors = () => C = [css("--dim"), css("--txt"), css("--accent"), css("--txt"), S.state?.released ? css("--green") : css("--accent")];
+  window.ghostColors = () => { colors(); if (calm) still(); };
   function frame() {
     if (!live) return;
-    const dis = Math.min(1, Math.max(0, (90 - cv.getBoundingClientRect().top) / 300));  // fades as it scrolls past the top
+    const dis = Math.min(1, Math.max(0, (90 - cv.getBoundingClientRect().top) / 300));
     g.clearRect(0, 0, W, H);
     for (const p of P) {
       const tx = p.hx + Math.sin(p.k * 9 + dis * 4) * dis * 60, ty = p.hy - dis * (80 + p.k * 220);
@@ -364,178 +882,621 @@ function busy(btn, fn) { return async () => { btn.classList.add("busy"); try { a
     kick *= .8; if (kick < .1) kick = 0;
     requestAnimationFrame(frame);
   }
+  function still() { if (!W) build(); g.clearRect(0, 0, W, H); for (const p of P) { g.globalAlpha = p.c ? .95 : .55; g.fillStyle = C[p.c]; g.beginPath(); g.arc(p.hx, p.hy, p.r, 0, 7); g.fill(); } }
   const pos = e => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
-  cv.addEventListener("pointermove", pos); cv.addEventListener("pointerleave", () => mouse.x = mouse.y = -1e4);
+  cv.addEventListener("pointermove", pos); cv.addEventListener("pointerdown", pos);
+  cv.addEventListener("pointerleave", () => mouse.x = mouse.y = -1e4);
   cv.addEventListener("click", () => kick = 9);
   addEventListener("resize", () => { build(); if (calm) still(); });
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", colors);
-  setInterval(colors, 1000);                                                  // seal turns green after release
-  const still = () => { colors(); g.clearRect(0, 0, W, H); for (const p of P) { g.globalAlpha = p.c ? .95 : .55; g.fillStyle = C[p.c]; g.beginPath(); g.arc(p.hx, p.hy, p.r, 0, 7); g.fill(); } };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", window.ghostColors);
   build(); colors();
-  if (calm) { cv.style.opacity = 1; return still(); }
-  new IntersectionObserver(es => { const was = live; live = es[0].isIntersecting; if (live && !was) frame(); }).observe(cv);
-  frame();
+  new IntersectionObserver(es => {
+    const was = live; live = es[0].isIntersecting && !calm;
+    if (es[0].isIntersecting && !W) { build(); colors(); }
+    if (calm && es[0].isIntersecting) still();
+    if (live && !was) frame();
+  }).observe(cv);
 })();
 
-/* ---------- app ---------- */
-async function refresh() {
-  st = await api("/state");
-  const exam = st.clock >= st.release_time;
-  chip("pClock", exam ? "Exam time" : "Before exam", exam ? "ok" : "");
-  chip("pRel", st.released ? "Released" : "Locked", st.released ? "ok" : "bad");
-  $("root").textContent = st.merkle_root.slice(0, 16) + "…";
-  $("early").classList.toggle("sel", !exam); $("exam").classList.toggle("sel", exam);
-  [...$("trustees").children].forEach((b, i) => { const on = st.approvals.includes(i + 1); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  const n = Math.min(3, st.approvals.length);
-  [...$("pieces").children].forEach((p, i) => p.classList.toggle("got", i < n));
-  $("pieceTxt").textContent = st.released ? "Unlocked. Papers are out." : `${n} of 3 key pieces`;
-  $("lock").classList.toggle("open", st.released);
-  if (st.released && !wasReleased && lastHash) stamp(cardOf("lock"), "Released", "--green");
-  wasReleased = st.released;
-  $("s1").classList.add("done"); $("s2").classList.toggle("done", st.released);
-  $("s3").classList.toggle("done", unlocked); $("s4").classList.toggle("done", caught);
-  const a = await api("/audit", undefined, await asInvestigator());
-  chip("pAudit", a.valid ? "Record intact" : "Record tampered", a.valid ? "ok" : "bad");
-  const seen = lastHash;
-  const rows = a.entries.slice(-30).reverse().filter(e => LABEL[e.event.e]);
-  let fresh = seen !== null;
-  $("log").replaceChildren(...rows.map(e => {
-    if (e.hash === seen) fresh = false;
-    const li = document.createElement("li"), t = document.createElement("span"), h = document.createElement("code");
-    t.textContent = LABEL[e.event.e](e.event); h.textContent = e.hash.slice(0, 8);
-    li.className = (e.event.e === "open_denied" ? "bad " : "") + (fresh ? "new" : "");
-    li.append(t, h); return li;
+/* ---------- How it moves: ten stages, packets travel the path ---------- */
+const ICON = {
+  bank: '<path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  papers: '<path d="M7 3h9l4 4v14H7zM4 6v15h12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+  seal: '<rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/>',
+  root: '<circle cx="12" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="18" r="2.2" fill="currentColor"/><circle cx="18" cy="18" r="2.2" fill="currentColor"/><path d="M12 7v4M12 11l-6 5M12 11l6 5" stroke="currentColor" stroke-width="1.8" fill="none"/>',
+  down: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  clock: '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  keys: '<circle cx="8" cy="9" r="3.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M10.5 11.5 18 19M15 16l2-2M17 18l2-2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  sms: '<path d="M4 5h16v11H9l-5 4z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/><path d="M8 10h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  open: '<rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  trace: '<circle cx="10.5" cy="10.5" r="6" stroke="currentColor" stroke-width="2" fill="none"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'
+};
+const STAGES = [
+  {i: "bank", t: "Question bank", c: "Teachers write 3,000 questions. There are 40 of them, so no one person knows a whole paper."},
+  {i: "papers", t: "500 different papers", c: "A computer deals 90 questions to every centre. Each paper is different, and all are equally hard."},
+  {i: "seal", t: "Locked in a box", c: "Each paper gets its own lock (AES-GCM). Without the key it is just noise."},
+  {i: "root", t: "Fingerprint published", c: "One short fingerprint (a Merkle root) covers all 500 papers, so nobody can swap one later."},
+  {i: "down", t: "Centres download early", c: "Every centre downloads its locked paper days ahead. About 1 in 5 will have no internet on the day."},
+  {i: "clock", t: "Exam clock strikes", c: "Nothing can open before the release time. Not even for the people running it."},
+  {i: "keys", t: "3 of 5 trustees agree", c: "Five trustees each hold a key piece (Shamir). Any three make the key. One alone can do nothing."},
+  {i: "sms", t: "One text message", c: "The unlock code is 105 bytes. It fits in one SMS, so offline centres get it too."},
+  {i: "open", t: "Centre opens its paper", c: "The code plus the centre’s own secret opens that one paper, inside its own browser. A stolen code opens nothing."},
+  {i: "trace", t: "A leak gets traced", c: "Each paper carries invisible marks. If a page leaks, fuzzy matching points back to the centre it came from."}
+];
+const F = {active: 0, timer: null, playing: false, segs: [], packets: [], raf: 0, visible: false, lastApprovals: null, lastReleased: null};
+const vertical = matchMedia("(max-width: 879px)");
+
+function buildFlow() {
+  $("#stages").replaceChildren(...STAGES.map((s, k) => {
+    const li = document.createElement("li"); li.className = "st"; li.dataset.i = k; li.tabIndex = 0;
+    li.innerHTML = `<span class="node" aria-hidden="true"><svg viewBox="0 0 24 24">${ICON[s.i]}</svg><span class="live-dot"></span></span>
+      <div><h3></h3><p></p><span class="meter"></span></div>`;
+    $("h3", li).textContent = s.t; $("p", li).textContent = s.c;
+    li.setAttribute("aria-label", `Step ${k + 1}: ${s.t}. ${s.c}`);
+    li.onclick = () => { stopPlay(); go(k, true); };
+    li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stopPlay(); go(k, true); } };
+    return li;
   }));
-  lastHash = rows[0]?.hash ?? "";
+  new ResizeObserver(layoutFlow).observe($("#flow"));
+  vertical.addEventListener("change", () => { layoutFlow(); if (vertical.matches) stopPlay(); });
+  // phones: scrolling drives the story; wide screens: it plays itself while visible
+  const sio = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting && vertical.matches && S.route === "home") go(+e.target.dataset.i);
+  }), {rootMargin: "-48% 0px -48% 0px"});
+  $$("#stages .st").forEach(li => sio.observe(li));
+  new IntersectionObserver(es => {
+    F.visible = es[0].isIntersecting;
+    if (F.visible && !vertical.matches && !calm && !F.userStopped) startPlay();
+    if (!F.visible) pausePlay();
+  }, {threshold: .35}).observe($("#flow"));
+  $("#fPrev").onclick = () => { stopPlay(); go(Math.max(0, F.active - 1), true); };
+  $("#fNext").onclick = () => { stopPlay(); go(Math.min(9, F.active + 1), true); };
+  $("#fPlay").onclick = () => F.playing ? stopPlay() : (F.userStopped = false, F.active >= 9 && go(0), startPlay());
+  go(0);
 }
-
-for (let i = 0; i < 3; i++) { const p = document.createElement("i"); p.textContent = "🔑"; $("pieces").append(p); }
-for (let i = 1; i <= 5; i++) {
-  const b = document.createElement("button");
-  b.textContent = "Trustee " + i;
-  b.onclick = busy(b, async () => {
-    try {
-      const s = await api("/demo/secrets/0");  // demo shortcut: each real trustee holds only their own key
-      await api(`/trustee/${i}/approve`, {share_hex: s.shares[i - 1]});
-      say("relMsg", `Trustee ${i} handed in their key piece.`, "ok");
-    } catch (e) { say("relMsg", friendly(e.message), "bad"); $("lock").classList.remove("shake"); void $("lock").offsetWidth; $("lock").classList.add("shake"); }
-    await refresh();
+function layoutFlow() {
+  const box = $("#flow"), svg = $("#flowSvg"), W = box.clientWidth, H = box.clientHeight;
+  if (!W) return;
+  const br = box.getBoundingClientRect();
+  const pts = $$("#stages .node").map(n => { const r = n.getBoundingClientRect(); return {x: r.left - br.left + r.width / 2, y: r.top - br.top + r.height / 2}; });
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const NS = "http://www.w3.org/2000/svg", base = [], ink = [];
+  F.segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    let d;
+    if (Math.abs(a.y - b.y) > 20 && Math.abs(a.x - b.x) < 4 && !vertical.matches) {   // the U-turn at the end of row one
+      const R = W - 10, r = 16;
+      d = `M${a.x + 28} ${a.y} H${R - r} Q${R} ${a.y} ${R} ${a.y + r} V${b.y - r} Q${R} ${b.y} ${R - r} ${b.y} H${b.x + 28}`;
+    } else if (Math.abs(a.y - b.y) < 4) {
+      const dir = Math.sign(b.x - a.x); d = `M${a.x + dir * 28} ${a.y} H${b.x - dir * 28}`;
+    } else d = `M${a.x} ${a.y + 28} V${b.y - 28}`;
+    const pb = document.createElementNS(NS, "path"); pb.setAttribute("d", d); pb.setAttribute("class", "seg-base");
+    const pi = document.createElementNS(NS, "path"); pi.setAttribute("d", d); pi.setAttribute("class", "seg-ink");
+    base.push(pb); ink.push(pi); F.segs.push(pi);
+  }
+  const g = document.createElementNS(NS, "g"); g.id = "pk";
+  svg.replaceChildren(...base, ...ink, g);
+  F.segs.forEach(p => { const L = p.getTotalLength(); p.dataset.len = L; p.style.strokeDasharray = L; p.style.transition = "none"; });
+  paintInk(); void svg.getBoundingClientRect();
+  F.segs.forEach(p => p.style.transition = "");
+}
+function paintInk() {
+  F.segs.forEach((p, i) => p.style.strokeDashoffset = i < F.active ? 0 : p.dataset.len);
+}
+function go(k, user) {
+  const fwd = k === F.active + 1;
+  if (k === 0 && F.active !== 0) { F.segs.forEach(p => p.style.transition = "none"); F.active = 0; paintInk(); void $("#flowSvg").getBoundingClientRect(); F.segs.forEach(p => p.style.transition = ""); }
+  F.active = k;
+  $$("#stages .st").forEach((li, i) => { li.classList.toggle("on", i === k); li.classList.toggle("past", i < k); li.removeAttribute("aria-current"); });
+  $$("#stages .st")[k].setAttribute("aria-current", "step");
+  paintInk();
+  if (fwd) sendPackets(k - 1, k === 5 ? 6 : 3);
+  $("#fCount").textContent = `Step ${k + 1} of 10`;
+  const cap = $("#caption"); cap.setAttribute("aria-live", user ? "polite" : "off");
+  cap.replaceChildren(Object.assign(document.createElement("b"), {textContent: STAGES[k].t + ". "}), STAGES[k].c);
+  $("#fPrev").disabled = k === 0; $("#fNext").disabled = k === 9;
+}
+function startPlay() {
+  if (F.playing || calm) return; F.playing = true;
+  $("#fPlay").textContent = "Pause"; $("#fPlay").setAttribute("aria-pressed", "true");
+  F.timer = setInterval(() => go(F.active >= 9 ? 0 : F.active + 1), 3200);
+}
+function pausePlay() { clearInterval(F.timer); F.playing = false; $("#fPlay").textContent = "Play"; $("#fPlay").setAttribute("aria-pressed", "false"); }
+function stopPlay() { F.userStopped = true; pausePlay(); }
+function sendPackets(seg, n = 3) {
+  const path = F.segs[seg]; if (!path || calm || document.hidden) return;
+  const g = $("#pk"), NS = "http://www.w3.org/2000/svg", L = +path.dataset.len, t0 = performance.now();
+  for (let j = 0; j < n; j++) {
+    const sms = seg === 6 || seg === 7;
+    const el = document.createElementNS(NS, sms ? "rect" : "circle");
+    if (sms) { el.setAttribute("width", 14); el.setAttribute("height", 10); el.setAttribute("rx", 2); el.setAttribute("class", "pk sms"); }
+    else { el.setAttribute("r", j ? 3.5 : 5); el.setAttribute("class", "pk"); }
+    el.style.opacity = 0; g.append(el);
+    F.packets.push({el, path, L, sms, start: t0 + j * 160, dur: 1100});
+  }
+  if (!F.raf) F.raf = requestAnimationFrame(movePackets);
+}
+function movePackets(now) {
+  F.packets = F.packets.filter(p => {
+    const k = (now - p.start) / p.dur;
+    if (k < 0) return true;
+    if (k >= 1) { p.el.remove(); return false; }
+    const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, pt = p.path.getPointAtLength(e * p.L);
+    if (p.sms) { p.el.setAttribute("x", pt.x - 7); p.el.setAttribute("y", pt.y - 5); } else { p.el.setAttribute("cx", pt.x); p.el.setAttribute("cy", pt.y); }
+    p.el.style.opacity = Math.min(1, Math.min(k, 1 - k) * 6);
+    return true;
   });
-  $("trustees").append(b);
+  F.raf = F.packets.length ? requestAnimationFrame(movePackets) : 0;
 }
-$("early").onclick = async () => { await api("/clock", {now: 0}); refresh(); };
-$("exam").onclick = async () => { await api("/clock", {now: st.release_time}); refresh(); };
-$("release").onclick = busy($("release"), async () => {
-  try { await api("/release", {}); say("relMsg", "Released. Each centre can now open its own paper.", "ok"); }
-  catch (e) { say("relMsg", friendly(e.message), "bad"); $("lock").classList.remove("shake"); void $("lock").offsetWidth; $("lock").classList.add("shake"); }
-  await refresh();
-});
-$("reset").onclick = busy($("reset"), async () => {
-  await api("/demo/reset", {}); unlocked = caught = false; lastHash = null;
-  document.querySelectorAll("#map i").forEach(i => i.classList.remove("open", "suspect"));
-  ["relMsg", "cMsg", "verdict"].forEach(id => say(id, ""));
-  $("bars").replaceChildren(); $("leakText").value = ""; await refresh(); scrollTo({top: 0});
-});
-
-function pick(c) {
-  document.querySelector("#map .sel")?.classList.remove("sel");
-  centre = c; const el = $("map").children[c]; el.classList.add("sel");
-  $("sel").textContent = `Centre ${c} · ${el.classList.contains("off") ? "offline, code arrives by SMS" : "online"}`;
-}
-
-async function tryOpen(attack) {
-  try {
-    const t = await api(`/centre/${centre}/token`);
-    const s = await api(`/demo/secrets/${attack === "steal" ? (centre + 1) % 500 : centre}`);
-    let tok = t.token_hex;
-    if (attack === "forge") tok = tok.slice(0, -2) + (tok.endsWith("00") ? "01" : "00");
-    const r = await api(`/centre/${centre}/open`, {token_hex: tok, cred_hex: s.cred_hex});
-    const cell = $("map").children[centre]; cell.classList.add("open"); unlocked = true;
-    stamp(cardOf("map"), "Opened", "--green");
-    say("cMsg", `Centre ${centre} opened its ${r.question_count}-question paper with a ${t.bytes}-byte code.`, "ok");
-  } catch (e) {
-    if (attack && e.message === "open refused") {
-      say("cMsg", attack === "steal" ? "Blocked. A code stolen from another centre is useless here." : "Blocked. A fake code is rejected.", "ok");
-      stamp(cardOf("map"), "Void", "--red");
+function paintFlowLive() {
+  const s = S.state, f = S.flow || {}; if (!s) return;
+  const n = nApprovals(s), opened = f.opened ?? 0, traced = f.leaks_traced ?? 0;
+  const offline = f.offline ?? Math.round((s.centres || 500) / 5);
+  const meters = [
+    `${fmt(f.bank ?? s.questions)} questions · ${fmt(f.setters ?? 40)} setters`,
+    `${fmt(f.papers ?? s.papers)} papers`,
+    `${fmt(f.sealed ?? s.papers)} sealed`,
+    `root ${short(s.merkle_root)}`,
+    f.downloaded_hint !== undefined ? `${fmt(f.downloaded_hint)} downloaded` : `${fmt(s.centres)} ready · ${fmt(offline)} offline`,
+    clockText(s),
+    `${n} of 3 pieces`,
+    s.released ? "sent to every centre" : "waiting for trustees",
+    `${fmt(opened)} opened`,
+    `${fmt(traced)} leak${traced === 1 ? "" : "s"} traced`
+  ];
+  const live = [true, true, true, true, true, examTime(s), n >= 3 || s.released, s.released, opened > 0, traced > 0];
+  $$("#stages .st").forEach((li, i) => {
+    const m = $(".meter", li); m.textContent = meters[i];
+    if (i === 6) {
+      const seats = document.createElement("span"); seats.className = "seats"; seats.setAttribute("aria-hidden", "true");
+      for (let t = 1; t <= 5; t++) { const d = document.createElement("i"); if ((s.approvals || []).includes?.(t)) d.className = "on"; seats.append(d); }
+      m.prepend(seats);
     }
-    else say("cMsg", friendly(e.message), "bad");
-  }
-  await refresh();
+    li.classList.toggle("live", live[i]);
+  });
+  $("#flow").classList.toggle("rel", !!s.released);
+  // react to things that just happened on the server
+  if (F.lastApprovals !== null && n > F.lastApprovals) ping(6, 5);
+  if (F.lastReleased === false && s.released) { ping(7, 6); setTimeout(() => sendPackets(7, 4), 600); stamp($("#how"), "Released", "--green"); }
+  if (F.lastOpened !== undefined && opened > F.lastOpened) ping(8, 7);
+  if (F.lastTraced !== undefined && traced > F.lastTraced) ping(9, 8);
+  F.lastApprovals = n; F.lastReleased = !!s.released; F.lastOpened = opened; F.lastTraced = traced;
 }
-$("open").onclick = busy($("open"), () => tryOpen());
-$("steal").onclick = busy($("steal"), () => tryOpen("steal"));
-$("forge").onclick = busy($("forge"), () => tryOpen("forge"));
+function ping(stage, seg) {
+  const li = $$("#stages .st")[stage]; if (!li) return;
+  li.classList.remove("ping"); void li.offsetWidth; li.classList.add("ping");
+  if (seg !== undefined) sendPackets(seg, 3);
+}
+async function homeTick() {
+  await loadFlow();
+  paintFlowLive();
+  window.ghostColors?.();
+}
 
-// your own browser re-checks the fingerprint, so nobody has to trust the server
-$("prove").onclick = async () => {
-  if (!crypto.subtle) return say("cMsg", "Open via http://localhost to run this check.", "bad");
-  const p = await api(`/centre/${centre}/bundle`);
-  const hex = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
-  let node = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([0, centre >> 8, centre & 255, ...hex(p.sealed_hex)])));
-  for (const s of p.proof) {
-    const sib = hex(s.sibling);
-    node = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([1, ...(s.right ? sib : node), ...(s.right ? node : sib)])));
+/* ================= LOGIN ================= */
+$("#lpShow").onclick = () => {
+  const p = $("#lp"), show = p.type === "password";
+  p.type = show ? "text" : "password"; $("#lpShow").textContent = show ? "Hide" : "Show"; $("#lpShow").setAttribute("aria-pressed", show);
+};
+async function doLogin(username, password) {
+  if (!username || !password) return say("loginMsg", "Type your username and password.", "bad");
+  const btn = $("#loginBtn"); btn.classList.add("busy"); say("loginMsg", "Signing in…", "dim");
+  try {
+    const r = await api("/auth/login", {username, password});
+    S.me = {username: r.username, role: r.role, centre: r.centre};
+    S.mustChange = !!r.must_change; localStorage.setItem("gp_seen", "1");
+    $("#lp").value = ""; say("loginMsg", "");
+    location.hash = "#/dashboard";
+  } catch (e) {
+    const m = e.status === 401 ? "Wrong username or password." : e.status === 429 ? "Too many failed tries for this username. Wait 15 minutes." :
+      e.status === 422 ? "Type your username and password." : missing(e) ? "Sign-in isn’t switched on on this server yet." : nice(e);
+    say("loginMsg", m, "bad"); shake($("#loginForm"));
+  } finally { btn.classList.remove("busy"); }
+}
+$("#loginForm").onsubmit = e => { e.preventDefault(); doLogin($("#lu").value.trim(), $("#lp").value); };
+async function renderLogin() {
+  if (S.loginNote) { say("loginMsg", S.loginNote, "dim"); S.loginNote = ""; }
+  if (!S.state) { try { await loadState(); } catch {} }
+  if (!S.state?.demo) { $("#demoPanel").hidden = true; return; }
+  if (!S.demoAccounts) {
+    try { S.demoAccounts = await api("/auth/demo-accounts"); }
+    catch (e) { $("#demoPanel").hidden = false; $("#demoGrid").replaceChildren(); $("#demoNote").textContent = missing(e) ? "Demo logins aren’t switched on on this server yet." : nice(e); return; }
   }
-  const ok = [...node].map(b => b.toString(16).padStart(2, "0")).join("") === st.merkle_root;
-  say("cMsg", ok ? `Your browser checked it: centre ${centre}’s paper is the original.` : "This paper does not match. It was swapped.", ok ? "ok" : "bad");
+  $("#demoPanel").hidden = false; $("#demoNote").textContent = "Same password for every demo login. Real servers never show this panel.";
+  $("#demoGrid").replaceChildren(...S.demoAccounts.map(a => {
+    const b = document.createElement("button"); b.type = "button";
+    const n = document.createElement("b"), r = document.createElement("span");
+    n.textContent = a.username; r.textContent = ROLE[a.role] || a.role; b.append(n, r);
+    b.setAttribute("aria-label", `Sign in as ${a.username}, ${ROLE[a.role] || a.role}`);
+    b.onclick = busy(b, () => { $("#lu").value = a.username; $("#lp").value = a.password; return doLogin(a.username, a.password); });
+    return b;
+  }));
+}
+
+/* ================= DASHBOARD ================= */
+const DESK = {
+  admin: me => ["Exam controller", "Control room", "You see the whole board: who has approved, what’s released, who signed in. On the demo server you also drive the clock."],
+  trustee: me => [`Trustee ${trusteeNo(me)}`, `Trustee ${trusteeNo(me)} desk`, "You hold one of five key pieces. At exam time, hand it in. Three pieces open the papers; fewer open nothing."],
+  registrar: me => ["Registrar", "Registrar’s desk", "You give each centre its secret credential, on paper, before exam day."],
+  centre: me => ["Centre", `Centre ${me.centre ?? ""}`, "At exam time you open your own paper, right here in this browser."],
+  investigator: me => ["Investigator", "Leak desk", "Paste leaked questions. We say which centre they came from, and how sure we are."]
+};
+const trusteeNo = me => +(String(me.username).match(/(\d+)$/)?.[1] || 0);
+function renderDash() {
+  const me = S.me, d = (DESK[me.role] || (() => [me.role, "Dashboard", ""]))(me);
+  $("#dRole").textContent = d[0]; $("#dTitle").textContent = d[1]; $("#dLead").textContent = d[2];
+  const tpl = $("#t-" + me.role);
+  const host = $("#dash"); host.replaceChildren();
+  S.onTick = null;
+  if (!tpl) { host.innerHTML = '<section class="card full"><p class="lead">No desk for this role yet.</p></section>'; return; }
+  host.append(tpl.content.cloneNode(true));
+  $$("[data-audit]", host).forEach(el => { el.append($("#t-audit").content.cloneNode(true)); wireAudit(el); });
+  const demo = !!S.state?.demo;
+  $$("[data-demo]", host).forEach(el => el.hidden = !demo);
+  const acct = $("#acct"); acct.open = S.mustChange;
+  $("#acctLead").textContent = S.mustChange ? "First sign-in: please choose your own password (10+ characters)." : "New password: 10 characters or more.";
+  ({trustee: deskTrustee, centre: deskCentre, registrar: deskRegistrar, investigator: deskInvestigator, admin: deskAdmin})[me.role]?.(host);
+  paintStrips();
+}
+$("#pwForm").onsubmit = async e => {
+  e.preventDefault();
+  const old = $("#pwOld").value, nw = $("#pwNew").value;
+  if (nw.length < 10) return say("pwMsg", "The new password needs 10 or more characters.", "bad");
+  try {
+    await api("/auth/password", {old, new: nw});
+    S.mustChange = false; $("#pwOld").value = $("#pwNew").value = ""; say("pwMsg", "Password changed.", "ok");
+  } catch (er) { say("pwMsg", er.status === 401 ? "Your current password is wrong." : nice(er), "bad"); }
 };
 
-document.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
-  const l = await api("/demo/leak/" + b.dataset.k);
-  truth = l.truth; $("leakText").value = l.items.join("\n");
-  if (!calm) $("leakText").animate([{opacity: .2}, {opacity: 1}], {duration: 500});
-  say("verdict", "Leaked questions loaded. Press Find the source.", "dim"); $("bars").replaceChildren();
-});
-$("leakText").oninput = () => truth = null;
+/* ---------- trustee ---------- */
+function deskTrustee(host) {
+  const mine = trusteeNo(S.me), seats = $("[data-seats]", host), lock = $("[data-lock]", host);
+  let wasReleased = !!S.state?.released;
+  for (let i = 1; i <= 5; i++) {
+    const s = document.createElement("span"); s.className = "seat" + (i === mine ? " me" : "");
+    const b = document.createElement("b"); b.textContent = i; s.append("T", b); seats.append(s);
+  }
+  const paint = () => {
+    const st = S.state; if (!st) return;
+    const got = st.approvals || [], n = got.length;
+    $$(".seat", seats).forEach((s, i) => s.classList.toggle("on", got.includes(i + 1)));
+    seats.setAttribute("aria-label", `${n} of 5 trustees have approved: ${got.length ? got.map(x => "trustee " + x).join(", ") : "none yet"}.`);
+    $("[data-seattxt]", host).textContent = st.released ? "Released. Every centre can now open its own paper."
+      : `${n} of 3 key pieces in. ${examTime(st) ? "Approvals are open." : `Approvals open at exam time (${clockText(st)}).`}`;
+    lock.classList.toggle("open", !!st.released);
+    const done = got.includes(mine) || st.released;
+    $("#approve", host).disabled = !!done;
+    $("#approve", host).textContent = got.includes(mine) ? "You approved" : st.released ? "Already released" : "Approve release";
+    if (st.released && !wasReleased) stamp(host.firstElementChild, "Released", "--green");
+    wasReleased = !!st.released;
+  };
+  paint(); S.onTick = paint;
+  $("#fillShare", host).onclick = busy($("#fillShare", host), async () => {
+    try { $("#share", host).value = (await api("/trustee/demo-share")).share_hex; say("tMsg", "Demo share filled in. A real trustee pastes it from their own offline copy.", "dim"); }
+    catch (e) { say("tMsg", nice(e), "bad"); }
+  });
+  $("#approve", host).onclick = busy($("#approve", host), async () => {
+    const share = $("#share", host).value.trim().replace(/\s+/g, "");
+    if (!share) return say("tMsg", "Paste your key piece first.", "bad");
+    if (!/^[0-9a-f]{64}$/i.test(share)) return say("tMsg", "A key piece is exactly 64 characters of 0-9 and a-f.", "bad");
+    try {
+      const r = await api("/trustee/approve", {share_hex: share});
+      await loadState().catch(() => {});
+      if (Array.isArray(r.approvals)) S.state.approvals = r.approvals;
+      const n = (r.approvals || []).length;
+      say("tMsg", n >= 3 ? "Your piece was the third. Papers are released." : `Accepted. ${n} of 3 pieces in, ${3 - n} more needed.`, "ok");
+      paintStrips(); paint();
+      if (n >= 3) stamp(host.firstElementChild, "Released", "--green");
+    } catch (e) {
+      const m = e.status === 403 && /before release/i.test(e.message) ? `Too early. Approvals open at exam time (${clockText(S.state)}).`
+        : e.status === 401 ? "That key piece doesn’t match your seat. Check you pasted your own." : nice(e);
+      say("tMsg", m, "bad"); shake(lock);
+    }
+  });
+}
 
-$("investigate").onclick = busy($("investigate"), async () => {
-  const items = $("leakText").value.split("\n").filter(x => x.trim());
-  if (!items.length) return say("verdict", "Load or paste a leak first.", "bad");
-  let r;
-  try { r = await api("/leak", {items}, await asInvestigator()); } catch (e) { return say("verdict", e.message, "bad"); }
-  document.querySelectorAll("#map .suspect").forEach(i => i.classList.remove("suspect"));
-  $("bars").replaceChildren();
-  if (!r.top.length) return say("verdict", `None of these are real exam questions (${r.fabricated} made up). Nobody is accused.`, "dim");
-  const mixed = r.cover.length > 1, suspects = mixed ? r.cover : [r.top[0].centre];
-  suspects.forEach(c => $("map").children[c].classList.add("suspect")); caught = true;
-  let text = mixed ? `Questions came from ${r.cover.length} centres: ${r.cover.join(" and ")}.`
-    : r.ambiguous.length > 1 ? `Can’t be sure yet: ${r.ambiguous.length} centres fit. Most likely centre ${r.top[0].centre}.`
-    : `It came from centre ${r.top[0].centre}.`;
-  if (r.fabricated) text += ` Ignored ${r.fabricated} made-up line${r.fabricated > 1 ? "s" : ""}.`;
-  if (truth) text += ` Actual source: ${truth.join(" and ")}.`;
-  say("verdict", text, !mixed && r.confidence < 0.9 ? "dim" : "ok");
-  stamp(cardOf("investigate"), mixed ? "Sources " + r.cover.join(" + ") : "Source " + r.top[0].centre, "--accent");
-  if (!mixed) $("bars").replaceChildren(...r.top.slice(0, 3).map(t => {
-    const d = document.createElement("div"), a = document.createElement("span"), w = document.createElement("div"),
-      b = document.createElement("b"), p = document.createElement("span");
-    d.className = "result"; w.className = "track";
-    a.textContent = "Centre " + t.centre; p.textContent = Math.round(t.posterior * 100) + "% sure";
-    w.append(b); d.append(a, w, p); setTimeout(() => b.style.width = (t.posterior * 100) + "%", 60); return d;
+/* ---------- centre ---------- */
+function deskCentre(host) {
+  let C = S.me.centre, bundle = null, offline = false;
+  const checks = $$("#checks li", host);
+  const mark = (i, ok) => checks[i] && (checks[i].className = ok ? "ok" : "no");
+  const clearChecks = () => checks.forEach(li => li.className = "");
+  const paintMe = info => {
+    const off = $("#cNet", host), rel = $("#cRel", host);
+    off.textContent = info.offline ? "Offline centre · code by SMS" : "Online centre"; off.className = "badge " + (info.offline ? "warn" : "");
+    rel.textContent = info.released ? "Released" : "Still locked"; rel.className = "badge " + (info.released ? "ok" : "bad");
+  };
+  const refreshMe = async () => {
+    try { const m = await api("/centre/me"); C = m.centre; offline = !!m.offline; paintMe(m); }
+    catch { paintMe({offline, released: !!S.state?.released}); }
+  };
+  refreshMe(); S.onTick = () => paintMe({offline, released: !!S.state?.released});
+  const getBundle = async () => bundle ??= await api(`/centre/${C}/bundle`);
+
+  $("#verify", host).onclick = busy($("#verify", host), async () => {
+    if (!cryptoOK()) return say("vMsg", NO_CRYPTO, "bad");
+    try {
+      const [b, st] = await Promise.all([getBundle(), loadState()]);
+      let node = await sha256(cat([0, C >> 8, C & 255], hex2b(b.sealed_hex)));
+      for (const s of b.proof) { const sib = hex2b(s.sibling); node = await sha256(cat([1], s.right ? sib : node, s.right ? node : sib)); }
+      const ok = b2hex(node) === st.merkle_root;
+      say("vMsg", ok ? "Your browser checked it: this is the original paper for your centre." : "This bundle does not match the published fingerprint. Do not use it.", ok ? "ok" : "bad");
+      $("#vRoot", host).textContent = `Compare with the printed public notice: ${st.merkle_root}`;
+      if (!ok) stamp(host.children[1], "Void", "--red");
+    } catch (e) { say("vMsg", nice(e), "bad"); }
+  });
+
+  const getCode = async () => {
+    const t = await api(`/centre/${C}/token`);
+    $("#code", host).value = t.sms || t.token_hex;
+    $("#codeBytes", host).textContent = `${t.bytes || 105} bytes`;
+    return t;
+  };
+  $("#getCode", host).onclick = busy($("#getCode", host), async () => {
+    try { await getCode(); say("codeMsg", "Code received. It is useless without your credential.", "ok"); }
+    catch (e) {
+      say("codeMsg", e.status === 403 ? `Not released yet. ${nApprovals(S.state)} of 3 trustees so far${examTime(S.state) ? "." : `, and it isn’t exam time (${clockText(S.state)}).`}` : nice(e), e.status === 403 ? "dim" : "bad");
+    }
+  });
+  $("#fillCred", host).onclick = busy($("#fillCred", host), async () => {
+    try { $("#cred", host).value = (await api("/centre/me/credential")).cred_hex; say("credMsg", "Demo credential filled in. In real life it arrives on paper.", "dim"); }
+    catch (e) { say("credMsg", nice(e), "bad"); }
+  });
+
+  const parseCode = txt => {
+    const s = txt.trim();
+    if (!s) throw fail("Get or type the release code first.");
+    const flat = s.replace(/\s+/g, "");
+    if (/^[0-9a-f]+$/i.test(flat) && flat.length === 210) return hex2b(flat);
+    try { return b64(flat); } catch { throw fail("That doesn’t look like a release code.", true); }
+  };
+  const fail = (msg, void_) => Object.assign(new Error(msg), {void_});
+
+  async function unlock(mode) {
+    clearChecks(); $("#paperCard", host).hidden = true;
+    if (!cryptoOK()) return say("uMsg", NO_CRYPTO, "bad");
+    try {
+      const [b, st] = await Promise.all([getBundle(), loadState()]);
+      let code;
+      if (mode === "steal") {
+        const other = (C + 1) % (st.centres || 500);
+        try { const t = await api(`/centre/${other}/token`); code = t.sms ? b64(t.sms) : hex2b(t.token_hex); }
+        catch (e) { throw fail(e.status === 403 ? "Not released yet, so there’s no code to steal." : nice(e)); }
+      } else {
+        if (!$("#code", host).value.trim()) { try { await getCode(); } catch (e) { throw fail(e.status === 403 ? "No release code yet: the papers aren’t released." : nice(e)); } }
+        code = parseCode($("#code", host).value);
+        if (mode === "tamper") { code = code.slice(); code[code.length - 1] ^= 1; }
+      }
+      const credTxt = $("#cred", host).value.trim().replace(/\s+/g, "");
+      if (!mode && !credTxt) throw fail("Paste your credential (step 3) first.");
+      let cred = new Uint8Array(32);
+      if (credTxt) { try { cred = hex2b(credTxt); } catch { throw fail("The credential should be 64 characters of 0-9 and a-f."); } }
+      if (cred.length !== 32) throw fail("The credential should be 64 characters of 0-9 and a-f.");
+      const qs = await openPaper(code, cred, b, st, C, mark);
+      showPaper(qs, C); $("#unlock", host).closest(".card").querySelector(".stamp")?.remove();
+      say("uMsg", `Opened in your browser: ${qs.length} questions. Your credential never left this device.`, "ok");
+      stamp($("#paperCard", host), "Opened", "--green");
+      api("/centre/me/opened", {}).catch(() => {});
+    } catch (e) {
+      if (e.unsupported) return say("uMsg", e.message, "bad");
+      say("uMsg", e.message || nice(e), e.void_ ? "bad" : e.early ? "warn" : "bad");
+      if (e.void_) stamp($("#unlock", host).closest(".card"), "Void", "--red");
+    }
+  }
+  function showPaper(qs, c) {
+    const p = $("#paper", host), hd = document.createElement("header"), h = document.createElement("h3"), m = document.createElement("p"), ol = document.createElement("ol");
+    h.textContent = `Centre ${c} · Question paper`; m.textContent = `${qs.length} questions · opened at clock ${S.state?.clock ?? ""} · this copy carries this centre’s invisible marks`;
+    hd.append(h, m);
+    ol.append(...qs.map(q => { const li = document.createElement("li"); li.textContent = typeof q === "string" ? q : JSON.stringify(q); return li; }));
+    p.replaceChildren(hd, ol);
+    $("#paperCard", host).hidden = false;
+    setTimeout(() => $("#paperCard", host).scrollIntoView({behavior: calm ? "auto" : "smooth", block: "start"}), 200);
+  }
+  $("#unlock", host).onclick = busy($("#unlock", host), () => unlock());
+  $("#tamper", host).onclick = busy($("#tamper", host), () => unlock("tamper"));
+  $("#steal", host).onclick = busy($("#steal", host), () => unlock("steal"));
+}
+
+/* API.md steps 1-6, byte-exact, all inside WebCrypto */
+async function openPaper(token, cred, bundle, st, myCentre, mark) {
+  const err = (m, extra) => Object.assign(new Error(m), extra);
+  if (token.length !== 105) { mark(0, false); throw err(`A release code is 105 bytes; this one is ${token.length}. It’s damaged or fake.`, {void_: true}); }
+  const body = token.slice(0, 41), sig = token.slice(41);
+  let pub;
+  try { pub = await crypto.subtle.importKey("raw", hex2b(st.pubkey_hex || bundle.pubkey_hex), {name: "Ed25519"}, false, ["verify"]); }
+  catch { throw err("This browser can’t check Ed25519 signatures yet, so it can’t safely open the paper. Use a current Chrome, Edge, Firefox or Safari, or the offline unlock.py tool.", {unsupported: true}); }
+  let good = false;
+  try { good = await crypto.subtle.verify({name: "Ed25519"}, pub, sig, body); } catch {}
+  mark(0, good);
+  if (!good) throw err("The signature check failed: this code is fake or was changed.", {void_: true});
+  const dv = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  const ver = body[0], c = dv.getUint16(1), paper = dv.getUint16(3), T = dv.getUint32(5);
+  const mine = ver === 1 && c === myCentre;
+  mark(1, mine);
+  if (!mine) throw err(ver !== 1 ? "Unknown code version." : `This genuine code belongs to centre ${c}, not centre ${myCentre}. A stolen code is useless here.`, {void_: true});
+  const early = st.clock < T;
+  mark(2, !early);
+  if (early) throw err(`Too early: the exam starts in ${fmtDur(T - st.clock)}.`, {early: true});
+  const ikm = await crypto.subtle.importKey("raw", cred, "HKDF", false, ["deriveBits"]);
+  const mask = new Uint8Array(await crypto.subtle.deriveBits({name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode("mask")}, ikm, 256));
+  const key = body.slice(9, 41).map((x, i) => x ^ mask[i]);
+  mark(3, true);
+  const sealed = hex2b(bundle.sealed_hex);
+  const k = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
+  let pt;
+  try { pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: sealed.slice(0, 12), additionalData: body.slice(1, 5)}, k, sealed.slice(12)); }
+  catch { mark(3, false); mark(4, false); throw err("Wrong credential for this centre, so the paper stays locked.", {void_: true}); }
+  mark(4, true);
+  void paper;
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+/* ---------- registrar ---------- */
+function deskRegistrar(host) {
+  $("#regForm", host).onsubmit = async e => {
+    e.preventDefault();
+    const v = $("#regC", host).value.trim(), max = (S.state?.centres || 500) - 1;
+    if (!/^\d+$/.test(v) || +v > max) return say("regMsg", `Type a centre number from 0 to ${max}.`, "bad");
+    try {
+      const r = await api(`/registrar/credential/${+v}`);
+      $("#regNum", host).textContent = r.centre; $("#regHex", host).textContent = r.cred_hex;
+      $("#regOut", host).hidden = false; say("regMsg", `Found centre ${r.centre}. This lookup is now in the audit record.`, "ok");
+      $("#regCopy", host).onclick = () => copyText(r.cred_hex, $("#regCopy", host));
+    } catch (er) { $("#regOut", host).hidden = true; say("regMsg", er.status === 404 && !missing(er) ? "No such centre." : nice(er), "bad"); }
+  };
+}
+
+/* ---------- audit viewer (investigator + admin) ---------- */
+const LABEL = {
+  approve: e => `Trustee ${e.t ?? e.i ?? ""} approved`, release: () => "Papers released", open: e => `Centre ${e.c} opened its paper`,
+  open_denied: e => `Blocked attempt at centre ${e.c}`, demo_reset: () => "Demo restarted", credential_viewed: e => `Registrar looked up centre ${e.c}`,
+  leak: e => `Leak traced${e.top !== undefined ? ` · pointed to centre ${e.top}` : ""}`, login: e => `${e.u ?? e.user ?? e.username ?? "Someone"} signed in`,
+  login_failed: e => `Failed sign-in for ${e.u ?? e.user ?? e.username ?? "someone"}`, clock: e => `Clock set to ${e.now ?? e.clock ?? ""}`
+};
+function labelOf(ev) {
+  if (typeof ev === "string") return ev;
+  const k = ev?.e ?? ev?.event ?? "event";
+  if (LABEL[k]) return LABEL[k](ev);
+  return String(k).replace(/_/g, " ").replace(/^./, x => x.toUpperCase()) + (ev?.c !== undefined ? ` · centre ${ev.c}` : "");
+}
+function wireAudit(el) {
+  let lastHead = null;
+  const load = async () => {
+    try {
+      const a = await api("/audit?offset=-1");
+      const v = $("[data-av]", el); v.textContent = a.valid ? "Chain intact" : "Chain broken"; v.className = "badge " + (a.valid ? "ok" : "bad");
+      $("[data-ah]", el).textContent = `${fmt(a.total)} entries · head ${a.head}`;
+      const rows = (a.entries || []).slice().reverse();
+      $("[data-al]", el).replaceChildren(...rows.map(x => {
+        const li = document.createElement("li"), t = document.createElement("span"), h = document.createElement("code");
+        t.textContent = labelOf(x.event); h.textContent = String(x.hash).slice(0, 8); h.title = x.hash;
+        if (/denied|failed/.test(x.event?.e || "")) li.className = "bad";
+        li.append(t, h); return li;
+      }));
+      if (!rows.length) $("[data-al]", el).innerHTML = '<li><span>Nothing recorded yet.</span></li>';
+      lastHead = a.head;
+    } catch (e) {
+      const v = $("[data-av]", el); v.textContent = "Unavailable"; v.className = "badge";
+      $("[data-ah]", el).textContent = nice(e);
+    }
+  };
+  $("[data-ar]", el).onclick = busy($("[data-ar]", el), load);
+  el.reloadAudit = load;
+  load(); void lastHead;
+}
+
+/* ---------- investigator ---------- */
+async function buildMap(el) {
+  try {
+    const cs = await api("/centres");
+    el.replaceChildren(...cs.map(c => { const i = document.createElement("i"); i.title = `Centre ${c.id}${c.offline ? " (offline)" : ""}`; if (c.offline) i.className = "off"; i.dataset.off = c.offline ? 1 : ""; return i; }));
+  } catch { el.replaceChildren(); el.setAttribute("aria-label", "Map unavailable"); }
+}
+function deskInvestigator(host) {
+  let truth = null;
+  const map = $("#map", host); buildMap(map);
+  $$("[data-k]", host).forEach(b => b.onclick = busy(b, async () => {
+    try {
+      const l = await api("/demo/leak/" + b.dataset.k);
+      truth = l.truth; $("#leakText", host).value = l.items.join("\n");
+      if (!calm) $("#leakText", host).animate([{opacity: .2}, {opacity: 1}], {duration: 500});
+      say("verdict", `${l.items.length} leaked line${l.items.length > 1 ? "s" : ""} loaded. Press Find the source.`, "dim");
+      $("#bars", host).replaceChildren(); $("#explain", host).hidden = true;
+    } catch (e) { say("verdict", nice(e), "bad"); }
   }));
-  await refresh();
-  setTimeout(() => $("map").scrollIntoView({behavior: calm ? "auto" : "smooth", block: "center"}), 900);
-});
+  $("#leakText", host).oninput = () => truth = null;
+  $("#investigate", host).onclick = busy($("#investigate", host), async () => {
+    const items = $("#leakText", host).value.split("\n").map(x => x.trim()).filter(Boolean);
+    if (!items.length) return say("verdict", "Load a demo leak or paste leaked questions first.", "bad");
+    let r;
+    try { r = await api("/leak", {items}); } catch (e) { return say("verdict", nice(e), "bad"); }
+    $$("i", map).forEach(i => i.classList.remove("suspect", "maybe"));
+    $("#bars", host).replaceChildren(); const ex = $("#explain", host); ex.hidden = true;
+    const top = r.top || [], cover = r.cover || [], amb = r.ambiguous || [];
+    if (!top.length) return say("verdict", `None of these are real exam questions${r.fabricated ? ` (${r.fabricated} made up)` : ""}. Nobody is accused.`, "dim");
+    const mixed = cover.length > 1, suspects = mixed ? cover : [top[0].centre];
+    amb.forEach(c => map.children[c]?.classList.add("maybe"));
+    suspects.forEach(c => { map.children[c]?.classList.remove("maybe"); map.children[c]?.classList.add("suspect"); });
+    map.setAttribute("aria-label", `Map of 500 centres. Leak source: ${suspects.map(c => "centre " + c).join(" and ")}.`);
+    let text = mixed ? `These came from ${cover.length} centres: ${cover.join(" and ")}.`
+      : amb.length > 1 ? `Can’t be sure yet: ${amb.length} centres fit. Most likely centre ${top[0].centre}.`
+      : `It came from centre ${top[0].centre}.`;
+    if (r.fabricated) text += ` Ignored ${r.fabricated} made-up line${r.fabricated > 1 ? "s" : ""}.`;
+    if (r.rescued_by_claude) text += ` Claude helped read ${r.rescued_by_claude} messy line${r.rescued_by_claude > 1 ? "s" : ""}.`;
+    if (truth) text += ` (Demo answer: ${truth.join(" and ")}.)`;
+    say("verdict", text, !mixed && (r.confidence ?? 1) < .9 ? "warn" : "ok");
+    stamp(host.firstElementChild, mixed ? "Sources " + cover.join(" + ") : "Source " + top[0].centre, "--accent");
+    $("#bars", host).replaceChildren(...top.slice(0, 5).map(t => {
+      const d = document.createElement("div"), a = document.createElement("span"), w = document.createElement("div"), b = document.createElement("b"), p = document.createElement("span");
+      d.className = "result"; w.className = "track"; w.setAttribute("role", "img"); w.setAttribute("aria-label", `${Math.round(t.posterior * 100)} percent`);
+      a.textContent = "Centre " + t.centre; p.textContent = Math.round(t.posterior * 100) + "%";
+      w.append(b); d.append(a, w, p); setTimeout(() => b.style.width = (t.posterior * 100) + "%", calm ? 0 : 60); return d;
+    }));
+    const conf = Math.round((r.confidence ?? top[0].posterior) * 100), bits = +(r.entropy_bits ?? 0);
+    const box = (n, s) => { const d = document.createElement("div"), a = document.createElement("strong"), b = document.createElement("span"); a.textContent = n; b.textContent = s; d.append(a, b); return d; };
+    ex.replaceChildren(
+      box(`${(r.matched_ids || []).length} of ${items.length}`, "lines matched to real questions. The rest look made up and are ignored."),
+      mixed ? box(`${cover.length} sources`, "a mixed leak. Each centre listed explains part of the lines, so all of them are named.")
+            : box(`${conf}%`, "how sure we are about the top centre. Below 90% we say “can’t be sure”."),
+      box(`${bits.toFixed(1)} bits`, "how spread out the suspicion is. 0 = one centre. 1 = a coin toss between two. 9 = any of 500.")
+    );
+    ex.hidden = false;
+    $("[data-audit]", host)?.reloadAudit?.();
+    if (vertical.matches) setTimeout(() => map.scrollIntoView({behavior: calm ? "auto" : "smooth", block: "center"}), 1400);
+  });
+}
 
+/* ---------- admin ---------- */
+function deskAdmin(host) {
+  const nums = $("#aNums", host);
+  const paint = async () => {
+    const s = S.state; if (!s) return;
+    const f = await loadFlow() || {};
+    const cell = (n, t) => { const d = document.createElement("div"), a = document.createElement("strong"), b = document.createElement("span"); a.textContent = n; b.textContent = t; d.append(a, b); return d; };
+    nums.replaceChildren(
+      cell(`${nApprovals(s)}/5`, "trustees approved"), cell(s.released ? "Yes" : "No", "papers released"),
+      cell(clockText(s), `clock ${s.clock} · release ${s.release_time}`), cell(fmt(f.opened ?? 0), "centres opened"),
+      cell(fmt(f.leaks_traced ?? 0), "leaks traced"), cell(fmt(s.audit_len), "audit entries"));
+    $("#aRoot", host).textContent = `Merkle root ${s.merkle_root} · audit head ${s.audit_head}`;
+  };
+  paint(); S.onTick = paint;
+  const users = async () => {
+    try {
+      const u = await api("/admin/users");
+      $("#aUsers", host).replaceChildren(...u.map(x => {
+        const tr = document.createElement("tr");
+        [x.username, ROLE[x.role] || x.role, x.centre ?? "–", fmtWhen(x.last_login)].forEach(v => { const td = document.createElement("td"); td.textContent = v; tr.append(td); });
+        return tr;
+      }));
+      say("aUMsg", `${u.length} account${u.length === 1 ? "" : "s"}.`, "dim");
+    } catch (e) { say("aUMsg", nice(e), "bad"); }
+  };
+  users();
+  const after = async (msg) => { await loadState().catch(() => {}); paintStrips(); await paint(); say("aMsg", msg, "ok"); $("[data-audit]", host)?.reloadAudit?.(); users(); };
+  $("#aJump", host).onclick = busy($("#aJump", host), async () => {
+    try { await api("/clock", {now: S.state.release_time}); await after("Clock moved to exam time. Trustees can approve now."); } catch (e) { say("aMsg", nice(e), "bad"); }
+  });
+  $("#aEarly", host).onclick = busy($("#aEarly", host), async () => {
+    try { await api("/clock", {now: 0}); await after("Clock moved back to before the exam."); } catch (e) { say("aMsg", nice(e), "bad"); }
+  });
+  $("#aReset", host).onclick = busy($("#aReset", host), async () => {
+    if (!confirm("Reset the demo? This clears approvals, the release and opened papers, and sets the clock back.")) return;
+    try { await api("/demo/reset", {}); await after("Demo reset. Everything is locked again."); } catch (e) { say("aMsg", nice(e), "bad"); }
+  });
+}
+
+/* ================= boot ================= */
+buildStrips();
+buildFlow();
 (async () => {
-  const cs = await api("/centres");
-  $("map").append(...cs.map((c, k) => {
-    const i = document.createElement("i");
-    i.title = `Centre ${c.id}${c.offline ? " (offline)" : ""}`; i.tabIndex = 0; i.setAttribute("role", "gridcell");
-    i.setAttribute("aria-label", i.title); if (c.offline) i.className = "off";
-    i.style.setProperty("--d", ((k % 25) + Math.floor(k / 25)) * 18 + "ms");  // diagonal wave
-    i.onclick = () => pick(c.id); i.onkeydown = e => { if (e.key === "Enter") pick(c.id); };
-    return i;
-  }));
-  pick(0);
-  const f = await api("/fairness"), spread = Math.max(...f.map(x => x.max - x.min));
-  const box = (small) => { const d = document.createElement("div"), s = document.createElement("strong"), t = document.createElement("span");
-    t.textContent = small; d.append(s, t); return [d, s]; };
-  const [b1, n1] = box("different papers"), [b2, n2] = box("max difference in marks"), [b3, n3] = box("SMS to unlock offline");
-  $("fair").replaceChildren(b1, b2, b3);
-  const go = () => { countUp(n1, 500); countUp(n2, spread, 2); countUp(n3, 1); };
-  new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { go(); o.disconnect(); } }).observe($("fair"));
-  await refresh();
-})().catch(e => say("relMsg", "Can’t reach the server. Start it with GP_DEMO=1.", "bad"));
+  // ponytail: only probe the cookie if this browser signed in before, so a cold public visit logs no 401
+  if (localStorage.getItem("gp_seen")) { try { S.me = await api("/auth/me"); } catch { S.me = null; localStorage.removeItem("gp_seen"); } }
+  if (S.me && S.me.must_change) S.mustChange = true;
+  route();
+  await tick(true);
+  if (!S.state) $("#net").hidden = false;
+})();
 </script>
 </body>
 </html>

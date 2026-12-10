@@ -2,47 +2,77 @@ import os, random
 os.environ["GP_DEMO"] = "1"
 import pytest
 from fastapi.testclient import TestClient
-import api
+import api, auth, db
+from ghost import open_token
 
-c = TestClient(api.app, base_url="http://localhost")
+H = {"X-GP": "1"}
 INV = {"X-Investigator-Key": api._investigator}
+PW = api.DEMO_PASSWORD
+c = TestClient(api.app, base_url="http://localhost")  # anonymous
+
+def who(name, pw=PW):
+    s = TestClient(api.app, base_url="http://localhost", headers=H)
+    r = s.post("/auth/login", json={"username": name, "password": pw})
+    assert r.status_code == 200, r.text
+    return s
+
+ADMIN = who("admin")
+T = {i: who(f"trustee{i}") for i in range(1, 6)}
 
 @pytest.fixture(autouse=True)
 def reset():
-    api.clock[0] = 0; api.submitted.clear(); api.released[0] = None; api._hits.clear()
+    api._hits.clear(); assert ADMIN.post("/demo/reset").status_code == 200
+    with db.tx() as t: t.run("DELETE FROM fails")
 
-def approve(i, share=None): return c.post(f"/trustee/{i}/approve", json={"share_hex": share or api.wallet["shares"][i - 1]})
+def share(i): return T[i].get("/trustee/demo-share").json()["share_hex"]
+def approve(i, s=None): return T[i].post("/trustee/approve", json={"share_hex": s or share(i)})
+def clock(n): assert ADMIN.post("/clock", json={"now": n}).status_code == 200
 
 def released():
-    c.post("/clock", json={"now": api.T})
+    clock(api.T)
     for i in (1, 2, 3): assert approve(i).status_code == 200
-    assert c.post("/release").json() == {"released": True}
+    assert c.get("/api/state").json()["released"] is True
 
 def test_early_approve_blocked():
     assert approve(1).status_code == 403
-    assert c.post("/trustee/1/approve").status_code == 422
-    c.post("/clock", json={"now": api.T})
-    assert approve(1, api.wallet["shares"][1]).status_code == 401  # another trustee's share
+    assert T[1].post("/trustee/approve").status_code == 422
+    clock(api.T)
+    assert approve(1, share(2)).status_code == 401  # another trustee's share
     assert c.get("/state").json()["approvals"] == []
 
 def test_two_cannot_release_three_can():
-    c.post("/clock", json={"now": api.T})
+    clock(api.T)
     for i in (1, 2): approve(i)
-    assert c.post("/release").status_code == 403
-    assert c.get("/centre/5/token").status_code == 403
+    assert c.post("/release", headers=H).status_code == 403 and c.get("/centre/5/token").status_code == 403
     approve(3)
-    assert c.post("/release").json()["released"] is True
+    assert c.post("/release", headers=H).json()["released"] is True
+    assert approve(4).json()["approvals"] == [1, 2, 3]  # late approvals change nothing
 
-def test_token_open_and_wrong_cred():
+def test_browser_unlock_algorithm_and_wrong_cred():
     released()
-    t = c.get("/centre/42/token").json()
-    assert len(bytes.fromhex(t["token_hex"])) <= 200
-    ok = c.post("/centre/42/open", json={"token_hex": t["token_hex"], "cred_hex": api.creds[42].hex()})
-    assert ok.status_code == 200 and ok.json()["ok"] and ok.json()["question_count"] == 90
-    bad = c.post("/centre/42/open", json={"token_hex": t["token_hex"], "cred_hex": api.creds[43].hex()})
-    assert bad.status_code == 403
-    c.post("/clock", json={"now": 5})  # early
-    assert c.post("/centre/42/open", json={"token_hex": t["token_hex"], "cred_hex": api.creds[42].hex()}).status_code == 403
+    t = c.get("/centre/42/token").json(); b = c.get("/centre/42/bundle").json()
+    assert t["bytes"] == 105
+    tok, sealed, pub = bytes.fromhex(t["token_hex"]), bytes.fromhex(b["sealed_hex"]), api._pub
+    assert len(open_token(tok, pub, sealed, api.T, api.creds[42], 42)) == 90
+    with pytest.raises(Exception): open_token(tok, pub, sealed, api.T, api.creds[43], 42)
+    with pytest.raises(PermissionError): open_token(tok, pub, sealed, api.T - 1, api.creds[42], 42)
+    # same steps as the browser (API.md): HKDF(cred, zero salt, "mask") XOR, AES-GCM with AAD centre|paper
+    import hashlib, hmac, struct, json
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    prk = hmac.new(b"\0" * 32, api.creds[42], hashlib.sha256).digest()
+    mask = hmac.new(prk, b"mask\x01", hashlib.sha256).digest()
+    key = bytes(a ^ m for a, m in zip(tok[9:41], mask))
+    assert len(json.loads(AESGCM(key).decrypt(sealed[:12], sealed[12:], struct.pack(">HH", 42, 42)))) == 90
+
+def test_centre_login_scoped_and_opened_logged():
+    cen = who("centre-42")
+    assert cen.get("/centre/me").json()["centre"] == 42
+    assert cen.post("/centre/me/opened").status_code == 403  # not released yet
+    released()
+    assert cen.get("/centre/me/credential").json()["cred_hex"] == api.creds[42].hex()
+    assert cen.post("/centre/me/opened").status_code == 200 and c.get("/flow").json()["opened"] == 1
+    assert cen.post("/trustee/approve", json={"share_hex": "00"}).status_code == 403  # wrong role
+    assert cen.get("/registrar/credential/7").status_code == 403
 
 def test_proof_sealed_centres_state_no_secrets():
     p = c.get("/centre/7/proof").json()
@@ -50,15 +80,43 @@ def test_proof_sealed_centres_state_no_secrets():
     assert api.verify_proof(leaf, [(bytes.fromhex(x["sibling"]), int(x["right"])) for x in p["proof"]], bytes.fromhex(p["root"]))
     assert c.get("/centre/7/bundle").status_code == 200
     cs = c.get("/centres").json(); assert len(cs) == 500 and sum(x["offline"] for x in cs) == 100
-    assert api.wallet["shares"][0] not in c.get("/state").text
+    assert share(1) not in c.get("/state").text
+
+def test_login_lockout_roles_csrf_and_tampering():
+    assert c.post("/auth/login", headers=H, json={"username": "admin", "password": "nope-nope-nope"}).status_code == 401
+    assert c.post("/auth/login", headers=H, json={"username": "ghost", "password": "x"}).status_code == 401
+    assert c.post("/auth/login", json={"username": "admin", "password": PW}).status_code == 403  # no X-GP header
+    for _ in range(10): c.post("/auth/login", headers=H, json={"username": "registrar", "password": "wrong-wrong"})
+    assert c.post("/auth/login", headers=H, json={"username": "registrar", "password": PW}).status_code == 429
+    assert c.get("/trustee/demo-share").status_code == 401 and c.get("/admin/users").status_code == 401
+    assert T[1].get("/admin/users").status_code == 403 and ADMIN.get("/admin/users").status_code == 200
+    assert T[1].post("/clock", json={"now": 99}).status_code == 403  # only admin moves the clock
+    forged = TestClient(api.app, base_url="http://localhost", headers=H)
+    tok = T[1].cookies.get(auth.COOKIE); forged.cookies.set(auth.COOKIE, tok.replace("trustee1", "trustee2"))
+    assert forged.get("/auth/me").status_code == 401
+    assert T[2].get("/trustee/demo-share").json()["share_hex"] != share(1)
+    with db.tx() as t: t.run("DELETE FROM fails")  # lift the lockout set off above
+    reg = who("registrar")
+    assert reg.get("/registrar/credential/9").json()["cred_hex"] == api.creds[9].hex()
+    assert any(e["event"]["e"] == "credential_viewed" for e in c.get("/audit", headers=INV).json()["entries"])
+    assert who("centre-301").get("/centre/me").json()["centre"] == 301  # demo centres exist on first use
+    assert c.post("/auth/login", headers=H, json={"username": "centre-900", "password": PW}).status_code == 401
+
+def test_logout_and_cookie_flags():
+    s = who("investigator")
+    r = s.post("/auth/login", json={"username": "investigator", "password": PW})
+    assert "httponly" in r.headers["set-cookie"].lower() and "samesite=strict" in r.headers["set-cookie"].lower()
+    assert s.get("/audit").status_code == 200
+    s.post("/auth/logout"); assert s.get("/audit").status_code == 401
 
 def test_leak_top1_and_audit():
     rnd = random.Random(1); cen = 123
     items = [api.texts[i] for i in rnd.sample(api.papers[cen], 5)] + ["totally fabricated zzz"]
-    r = c.post("/leak", json={"items": items}, headers=INV).json()
+    r = who("investigator").post("/leak", json={"items": items}).json()
     assert r["top"][0]["centre"] == cen and r["fabricated"] == 1 and len(r["matched_ids"]) == 5
     released()
     a = c.get("/audit", headers=INV).json(); assert a["valid"] and len(a["entries"]) >= 4
+    assert c.post("/leak", headers=H, json={"items": items}).status_code == 401
 
 def test_one_marked_question_names_centre():
     hits = 0
@@ -102,18 +160,19 @@ def test_forged_marks_and_one_word_lines_accuse_nobody():
     r = c.post("/leak", json={"items": real + junk}, headers=INV).json()
     assert r["cover"] == [50] and r["top"][0]["centre"] == 50
 
-def test_truncated_log_caught_by_witness():
+def test_tampered_log_caught():
     released()
-    head, n = api.log.h, len(api.log.e)
-    assert api.log.verify(head, n)
-    kept = api.log.e[:]; del api.log.e[-2:]
-    try: assert not api.log.verify(head, n)
-    finally: api.log.e[:] = kept
+    e = api.log.e; head, n = e[-1][1], len(e)
+    assert api.log.verify(head, n, entries=e)
+    assert not api.log.verify(head, n, entries=e[:-2])  # truncated history
+    bad = list(e); bad[1] = ({**bad[1][0], "t": 5}, bad[1][1])
+    assert not api.log.verify(entries=bad)  # edited history
 
 PROD = r"""
-import api, json, sys
-print(json.dumps([api.root.hex(), api.T, api.log.e[-1][0]['e'] if api.log.e else None]))
-if not api.log.e: api.log.add({'e': 'first'})
+import api, json
+e = api.log.e
+print(json.dumps([api.root.hex(), api.T, e[-1][0]['e'] if e else None]))
+if not e: api.log.add({'e': 'first'})
 """
 
 def test_production_restart_and_sealed_handout(tmp_path):
@@ -121,19 +180,20 @@ def test_production_restart_and_sealed_handout(tmp_path):
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     keys = {h: X25519PrivateKey.generate() for h in store.HOLDERS}
     (tmp_path / "pub.json").write_text(json.dumps({h: k.public_key().public_bytes_raw().hex() for h, k in keys.items()}))
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GP_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GP_") and k not in ("DATABASE_URL", "POSTGRES_URL")}
     run = lambda e: subprocess.run([sys.executable, "-c", PROD], env=e, capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__)))
     assert run(env).returncode != 0  # half-configured production refuses to start
-    env.update(GP_STATE_DIR=str(tmp_path), GP_STATE_KEY=os.urandom(32).hex(), GP_RELEASE_AT="2000000000", GP_PUBKEYS=str(tmp_path / "pub.json"))
+    env.update(GP_DB=str(tmp_path / "gp.db"), GP_OUTBOX=str(tmp_path / "out"), GP_STATE_KEY=os.urandom(32).hex(),
+               GP_RELEASE_AT="2000000000", GP_PUBKEYS=str(tmp_path / "pub.json"))
     a = run(env); b = run(env)
     assert a.returncode == 0 and b.returncode == 0, a.stderr + b.stderr
     ra, rb = json.loads(a.stdout), json.loads(b.stdout)
     assert ra[:2] == rb[:2] and rb[2] == "first"  # same exam and history after restart
-    share = store.unlock_with(keys["trustee1"].private_bytes_raw().hex(), (tmp_path / "trustee1.sealed").read_bytes())
-    assert len(bytes.fromhex(share.decode())) == 32
-    assert share not in (tmp_path / "trustee1.sealed").read_bytes()
-    with pytest.raises(Exception):
-        store.unlock_with(keys["trustee2"].private_bytes_raw().hex(), (tmp_path / "trustee1.sealed").read_bytes())
+    sealed = (tmp_path / "out" / "trustee1.sealed").read_bytes()
+    share = store.unlock_with(keys["trustee1"].private_bytes_raw().hex(), sealed)
+    assert len(bytes.fromhex(share.decode())) == 32 and share not in sealed
+    with pytest.raises(Exception): store.unlock_with(keys["trustee2"].private_bytes_raw().hex(), sealed)
+    assert share not in (tmp_path / "gp.db").read_bytes()  # the database never holds a share before release
 
 
 # ---------- Claude cleanup (fake client: no network, no cost) ----------

@@ -1,0 +1,14 @@
+.env*
+.vercel
+.git
+state
+*.sealed
+*.key
+pubkeys.json
+test_*.py
+pentest.py
+demo.py
+manage.py
+*.md
+__pycache__
+.pytest_cache

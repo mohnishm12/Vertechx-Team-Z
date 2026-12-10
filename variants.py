@@ -7,7 +7,7 @@ Channels (all positions HMAC-chosen per question, all symbols HMAC(secret, centr
   syn: word-level synonym pick from a tiny table (needs table words in text) -> 1 bit per table word (survives retyping)
 apply_variant() whitespace-normalises its input (multi-line questions get flattened).
 """
-import hashlib, hmac, math, re
+import functools, hashlib, hmac, math, re
 from difflib import SequenceMatcher
 import numpy as np
 
@@ -38,7 +38,7 @@ def _canon_words(t):
         out.append(a.casefold() + A2B.get(core, core) + z.casefold())
     return out
 
-def _hm(secret, *parts): return hmac.new(_b(secret), "|".join(map(str, parts)).encode(), hashlib.sha256).digest()
+def _hm(secret, *parts): return hmac.digest(_b(secret), "|".join(map(str, parts)).encode(), "sha256")  # one-shot C path
 
 def _symbols(secret, centre, canon, tag, n, mod):
     """n symbols in [0,mod) for this centre (mod must divide 256, n<=32)."""
@@ -51,7 +51,10 @@ def _pick(secret, canon, tag, items, k):
 
 def _core(w): return _P.fullmatch(w).group(2)
 
-def _plan(secret, cw):
+def _plan(secret, cw): return _plan_t(secret, tuple(cw))
+
+@functools.lru_cache(maxsize=8192)  # centre-independent, so each bank question is planned once, not once per paper
+def _plan_t(secret, cw):
     canon, n = " ".join(cw), len(cw)
     syn = [i for i, w in enumerate(cw) if _core(w) in B2A][:32]
     hg = [(i, j) for i, w in enumerate(cw) if i not in syn for j, ch in enumerate(w) if ch in LAT]

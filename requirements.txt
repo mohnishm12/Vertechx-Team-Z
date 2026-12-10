@@ -1,8 +1,8 @@
 fastapi
 uvicorn
 httpx
-pytest
 numpy
 rapidfuzz
 cryptography
 anthropic
+psycopg[binary]
