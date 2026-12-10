@@ -27,7 +27,7 @@ assert shamir_join([t.release() for t in tr[:2]]) != master  # 2 shares insuffic
 creds = [os.urandom(32) for _ in range(N_CENTRES)]
 tok = release_token(m2, 42, 42, T, creds[42]); print("token bytes:", len(tok)); assert len(tok) <= 200
 assert open_token(tok, signer_pub(master), sealed[42], now[0], creds[42]) == papers[42]
-try: open_token(tok[:-1] + b"\0", signer_pub(master), sealed[42], now[0], creds[42]); raise SystemExit("FAIL forged")
+try: open_token(tok[:-1] + bytes([tok[-1] ^ 1]), signer_pub(master), sealed[42], now[0], creds[42]); raise SystemExit("FAIL forged")
 except Exception as e: assert "FAIL" not in str(e)
 try: open_token(tok, signer_pub(master), sealed[43], now[0], creds[42]); raise SystemExit("FAIL swap")
 except Exception as e: assert "FAIL" not in str(e)
