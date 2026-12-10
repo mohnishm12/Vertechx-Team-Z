@@ -1286,6 +1286,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
     <form class="stack" data-apform novalidate>
       <p class="sub" data-apsub></p>
       <div class="field"><label for="tShare">Paste your share</label><textarea class="input mono" id="tShare" rows="3" spellcheck="false" autocomplete="off" aria-describedby="tShareH"></textarea><span class="help" id="tShareH">64 characters, 0-9 and a-f. Spaces are ignored.</span></div>
+      <div><button class="btn btn-s btn-sm" type="button" data-demofill hidden>Paste demo share</button></div>
       <div class="field"><label for="tFile">Or upload your share file</label><input class="input" id="tFile" type="file" accept=".txt,text/plain"></div>
       <p class="msg" data-apmsg role="status" aria-live="polite"></p>
       <div><button class="btn btn-p" type="submit" data-apbtn>Approve release</button></div>
@@ -1367,6 +1368,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
     <div class="grid2">
       <div class="stack">
         <div class="field"><label for="cCred" data-hi="केंद्र क्रेडेंशियल">Centre credential</label><input class="input mono" id="cCred" autocomplete="off" spellcheck="false" aria-describedby="cCredH"><span class="help" id="cCredH" data-hi="रजिस्ट्रार की पर्ची से। यह इस डिवाइस से बाहर कभी नहीं जाता।">From the registrar's slip. It never leaves this device.</span></div>
+        <div><button class="btn btn-s btn-sm" type="button" data-demofill hidden data-hi="डेमो क्रेडेंशियल चिपकाएँ">Paste demo credential</button></div>
         <p class="msg" data-umsg role="status" aria-live="polite"></p>
         <div><button class="btn btn-p" type="button" data-ubtn data-hi="इस ब्राउज़र में खोलें">Unlock in this browser</button></div>
       </div>
@@ -1920,7 +1922,7 @@ $("#vsF").onsubmit = async e => {
 let needCode = false;
 function showCode(on) { needCode = on; $("#inCodeW").classList.toggle("open", on); $("#inC").disabled = !on; if (!on) $("#inC").value = ""; }
 function renderSignin() { say($("#inMsg"), S.note, ""); S.note = ""; loadDemo(); }
-let demoTried = false; var DEMO = null;  // var: paintHeader may read it before this line runs
+let demoTried = false; var DEMO = null, demoReady;  // var: paintHeader may read it before this line runs
 const DEMO_NOTE = {registrar: "Uploads the question bank", investigator: "Traces a leaked copy", trustee: "Holds one of five key shares", centre: "Opens the paper on exam day"};
 async function loadDemo() {  // shown only while the owner has demo sign-ins on (server answers 404 otherwise)
   if (demoTried) return; demoTried = true;
@@ -1942,7 +1944,7 @@ function demoIn(n) {
 $("#inDemo").onclick = $("#hDemo").onclick = openDemo;
 $("#demoX").onclick = () => $("#demoDlg").close();
 $("#demoDlg").addEventListener("click", e => e.target.id === "demoDlg" && e.target.close());
-loadDemo();
+demoReady = loadDemo();
 $("#inU").addEventListener("input", () => needCode && showCode(false));
 $("#inC").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) $("#fIn").requestSubmit(); });
 $("#fIn").onsubmit = async e => {
@@ -2313,6 +2315,18 @@ function deskAdmin(host) {
 }
 
 /* ---------- trustee ---------- */
+/* demo accounts only: one tap fills the trustee's share or the centre's credential (server answers 404 for real accounts) */
+function demoFill(host, field, msg, key, done) {
+  (demoReady || Promise.resolve()).then(() => {
+    const b = $("[data-demofill]", host);
+    if (!b || !DEMO || !S.me || !DEMO.accounts.includes(S.me.username)) return;
+    b.hidden = false;
+    b.onclick = async () => {
+      try { const r = await api("/demo/secret"); $(field, host).value = r[key]; say($(msg, host), done, ""); }
+      catch (er) { say($(msg, host), er.status === 404 ? "No demo value for this account right now." : nice(er), "bad"); }
+    };
+  });
+}
 function deskTrustee(host) {
   const q = s => $(s, host), mine = trusteeNo(S.me);
   let me = null, shownShare = null, saved = false;
@@ -2337,7 +2351,7 @@ function deskTrustee(host) {
       : timeReached(s) ? `Release time reached. ${nApp(s)} of 3 approvals so far. Paste or upload your share.`
       : `Approvals open at ${fmtTime(relT(s))}. ${cdText(s)}.`;
     setPill(q("[data-appill]"), s.released ? "Released" : approved ? "You approved" : open ? "Open now" : none ? "" : "Locked", s.released || approved ? "ok" : open ? "warn" : "");
-    q("[data-apbtn]").disabled = !open; q("#tShare").disabled = q("#tFile").disabled = !open;
+    q("[data-apbtn]").disabled = !open; q("#tShare").disabled = q("#tFile").disabled = q("[data-demofill]").disabled = !open;
   };
   q("[data-ready]").onchange = e => q("[data-claimbtn]").disabled = !e.target.checked;
   q("[data-claimbtn]").onclick = busy(q("[data-claimbtn]"), async () => {
@@ -2380,6 +2394,7 @@ function deskTrustee(host) {
   };
   const obs = new MutationObserver(() => { if (!host.isConnected || !host.contains(q("[data-apform]"))) { removeEventListener("beforeunload", guard); obs.disconnect(); } });
   obs.observe(host, {childList: true});
+  demoFill(host, "#tShare", "[data-apmsg]", "share_hex", "Demo share filled in. Press Approve release.");
   return paint;
 }
 
@@ -2542,6 +2557,7 @@ function deskCentre(host) {
     p.hidden = false;
     setTimeout(() => p.scrollIntoView({behavior: calm ? "auto" : "smooth", block: "start"}), 150);
   }
+  demoFill(host, "#cCred", "[data-umsg]", "cred_hex", L("Demo credential filled in. Press Unlock.", "डेमो क्रेडेंशियल भर दिया। अब खोलें दबाएँ।"));
   return paint;
 }
 

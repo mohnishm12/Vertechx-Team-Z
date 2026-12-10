@@ -20,7 +20,7 @@ if __name__ == "__main__":
         if sys.argv[2] == "off":
             with db.tx() as t:
                 for n in names: t.run("DELETE FROM users WHERE username=?", n); t.run("DELETE FROM mfa WHERE username=?", n)
-                t.run("DELETE FROM meta WHERE k='demo_logins'")
+                t.run("DELETE FROM meta WHERE k='demo_logins' OR k LIKE 'demo_share%'")
             print("demo accounts deleted, demo sign-ins off")
         else:
             pw = os.getenv("GP_DEMO_PASSWORD") or getpass.getpass("shared demo password (10+ chars): ")

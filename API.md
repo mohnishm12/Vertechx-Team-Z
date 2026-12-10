@@ -29,6 +29,7 @@ Accounts are created only by the admin, with a temporary password; the user must
 - `GET /auth/me` → `{username, role, centre, must_change}` or 401.
 - `POST /auth/password {old, new}` → new must be 10+ chars and different; returns a fresh cookie.
 - `GET /auth/demo-accounts` → `{password, accounts:[...]}` only while the owner has demo sign-ins switched on (`python manage.py demo on`); 404 otherwise. The password here is public on purpose, so only use it on a trial deployment and run `python manage.py demo off` afterwards.
+- `GET /demo/secret` (signed in as a demo trustee or demo centre, demo mode on) → `{share_hex}` or `{cred_hex}` for the one-tap **Paste demo share** / **Paste demo credential** buttons. 404 for real accounts and when demo mode is off; 403 for other roles.
 
 ## Admin
 - `GET /admin/users` → `[{username, role, centre, last_login, must_change, mfa}]`

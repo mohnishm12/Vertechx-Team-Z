@@ -252,6 +252,20 @@ def demo_accounts():
     if not d: raise HTTPException(404, "demo sign-ins are off")
     return d
 
+def _demo_user(u): d = db.get("demo_logins"); return bool(d) and u["username"] in d["accounts"]
+
+@app.get("/demo/secret")
+def demo_secret(request: Request):
+    """Demo mode only, demo accounts only: the signed-in trustee's key share or centre's credential, for a one-tap fill.
+    Real accounts never get this: their share is shown once and the credential comes on the registrar's slip."""
+    u = auth.need(request, "trustee", "centre")
+    if not _demo_user(u): raise HTTPException(404, "demo sign-ins are off")
+    e = exam()
+    if u["role"] == "centre": return dict(cred_hex=e.creds[u["centre"]].hex())
+    i = int(u["username"][-1]); row = db.get(f"share{i}") or db.get(f"demo_share{i}")
+    if not row: raise HTTPException(404, "no demo share for this exam")
+    return dict(share_hex=_dec(bytes.fromhex(row), b"pending%d" % i).hex())
+
 @app.post("/auth/logout")
 def logout(request: Request, response: Response):
     u = auth.current(request)
@@ -350,7 +364,7 @@ def admin_archive(b: Confirm, request: Request):
         eid = t.one("SELECT v FROM meta WHERE k='exam_id'")
         if not eid: raise HTTPException(404, "no exam sealed yet")
         t.run("DELETE FROM approvals"); t.run("DELETE FROM opened")
-        t.run("DELETE FROM meta WHERE k IN ('exam', 'exam_id', 'released', 'share1', 'share2', 'share3', 'share4', 'share5', 'sealed_at')")
+        t.run("DELETE FROM meta WHERE k IN ('exam', 'exam_id', 'released', 'share1', 'share2', 'share3', 'share4', 'share5', 'sealed_at', 'demo_share1', 'demo_share2', 'demo_share3', 'demo_share4', 'demo_share5')")
         log.add({"e": "archived", "exam": json.loads(eid[0]), "by": a["username"]}, t)
     return dict(ok=True, phase="setup")
 
@@ -364,11 +378,12 @@ def trustee_me(request: Request):
 
 @app.post("/trustee/claim")
 def trustee_claim(request: Request):
-    i = _trustee(request); exam(); ip = _ip(request)
+    i = _trustee(request); exam(); ip = _ip(request); keep = _demo_user(auth.current(request))
     with db.tx() as t:
         row = t.one("SELECT v FROM meta WHERE k=?", f"share{i}")
         if not row: raise HTTPException(410, "already claimed")
         t.run("DELETE FROM meta WHERE k=?", f"share{i}"); log.add({"e": "share_claimed", "t": i, "from": ip}, t)
+        if keep: db.put(f"demo_share{i}", json.loads(row[0]), t)  # demo mode: keep it for the fill button
     return dict(share_hex=_dec(bytes.fromhex(json.loads(row[0])), b"pending%d" % i).hex())
 
 @app.post("/trustee/approve")

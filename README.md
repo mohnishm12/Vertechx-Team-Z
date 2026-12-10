@@ -56,7 +56,7 @@ $env:GP_DEMO_PASSWORD = "pick-one-10-plus"
 python manage.py demo on
 ```
 
-That creates `registrar`, `investigator`, `trustee1`..`trustee5`, `centre-0` (offline, opens with the SMS code) and `centre-3` (online), and adds a **Demo** button next to **Sign in**. One tap picks a role and signs you in. The password is shown to anyone who opens the site, so this is for demos only. When you're done:
+That creates `registrar`, `investigator`, `trustee1`..`trustee5`, `centre-0` (offline, opens with the SMS code) and `centre-3` (online), and adds a **Demo** button next to **Sign in**. One tap picks a role and signs you in. Demo trustees also get a **Paste demo share** button and demo centres a **Paste demo credential** button, so you can run a whole release without copying keys around. Real accounts never see them. The password is shown to anyone who opens the site, so this is for demos only. When you're done:
 
 ```powershell
 python manage.py demo off
