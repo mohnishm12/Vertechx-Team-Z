@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en" class="js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghost Paper</title>
+<style>
+:root{
+  --bg:#f5f5f7;--card:#fff;--txt:#1d1d1f;--dim:#6e6e73;--line:#d2d2d7;--soft:#f5f5f7;
+  --blue:#0071e3;--blue-h:#0077ed;--green:#1d8a47;--green-bg:#e8f6ee;--red:#d70015;--red-bg:#fdecee;
+  --amber:#f5a623;--cell:#dcdce1;--glass:rgba(245,245,247,.72);--shadow:0 4px 24px rgba(0,0,0,.06);
+  --spot:rgba(0,113,227,.10);--ease:cubic-bezier(.16,1,.3,1)
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000;--card:#1c1c1e;--txt:#f5f5f7;--dim:#a1a1a6;--line:#38383a;--soft:#2c2c2e;
+  --blue:#2997ff;--blue-h:#47a6ff;--green:#30d158;--green-bg:#0f2e1a;--red:#ff453a;--red-bg:#3a1210;
+  --amber:#ffb340;--cell:#3a3a3c;--glass:rgba(22,22,23,.72);--shadow:none;--spot:rgba(41,151,255,.16)
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+
+/* nav + scroll progress */
+nav{position:sticky;top:0;z-index:10;background:var(--glass);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
+nav::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:linear-gradient(90deg,var(--blue),#af52de,#ff375f);transform-origin:0 50%;transform:scaleX(0);animation:grow linear both;animation-timeline:scroll(root)}
+@keyframes grow{to{transform:scaleX(1)}}
+.bar-in{max-width:1080px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{font-weight:600;font-size:19px;letter-spacing:-.01em;margin-right:auto;display:flex;align-items:center;gap:8px}
+.brand svg{width:22px;height:22px}
+.chip{font-size:13px;padding:4px 11px;border-radius:99px;background:var(--soft);color:var(--dim);white-space:nowrap;transition:background .4s,color .4s}
+.chip.ok{background:var(--green-bg);color:var(--green)}.chip.bad{background:var(--red-bg);color:var(--red)}
+
+/* hero */
+.hero{position:relative;text-align:center;padding:96px 16px 40px;overflow:hidden;isolation:isolate}
+.orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;z-index:-1;animation:float 18s ease-in-out infinite alternate}
+.orb.a{width:520px;height:520px;background:#0071e3;top:-220px;left:-120px}
+.orb.b{width:440px;height:440px;background:#af52de;top:-120px;right:-140px;animation-delay:-6s}
+.orb.c{width:380px;height:380px;background:#ff375f;top:180px;left:35%;opacity:.3;animation-delay:-12s}
+@media (prefers-color-scheme:light){.orb{opacity:.22}.orb.c{opacity:.14}}
+@keyframes float{0%{transform:translate(0,0) scale(1)}50%{transform:translate(60px,40px) scale(1.12)}100%{transform:translate(-40px,70px) scale(.95)}}
+.hero h1{font-size:clamp(44px,8.5vw,104px);line-height:.98;letter-spacing:-.045em;margin:0 auto 22px;font-weight:700;max-width:960px}
+.hero h1 .w{display:inline-block;overflow:hidden;vertical-align:bottom;padding-bottom:.08em}
+.hero h1 .w>span{display:inline-block;transform:translateY(110%);animation:rise 1.1s var(--ease) forwards;animation-delay:calc(var(--i)*70ms + 150ms)}
+.hero h1 .grad>span{background:linear-gradient(90deg,var(--blue),#af52de,#ff375f,var(--blue));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise 1.1s var(--ease) forwards,shine 8s linear infinite;animation-delay:calc(var(--i)*70ms + 150ms),0s}
+@keyframes rise{to{transform:none}}
+@keyframes shine{to{background-position:300% 0}}
+.hero p{font-size:clamp(18px,2.4vw,23px);color:var(--dim);max-width:700px;margin:0 auto;opacity:0;animation:fade 1s var(--ease) .9s forwards}
+@keyframes fade{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.cta{margin-top:30px;opacity:0;animation:fade 1s var(--ease) 1.1s forwards}
+.cta a{display:inline-flex;align-items:center;gap:8px;background:var(--blue);color:#fff;text-decoration:none;padding:14px 26px;border-radius:99px;font-weight:500;transition:transform .3s var(--ease),box-shadow .3s}
+.cta a:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(0,113,227,.35)}
+.cta a span{display:inline-block;animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateY(4px)}}
+
+/* marquee */
+.marquee{overflow:hidden;border-block:1px solid var(--line);padding:14px 0;margin:10px 0 36px;-webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.marquee div{display:flex;gap:48px;width:max-content;animation:slide 38s linear infinite;font-size:clamp(18px,2.2vw,26px);font-weight:600;letter-spacing:-.02em}
+.marquee b{color:var(--blue);font-weight:600}
+.marquee:hover div{animation-play-state:paused}
+@keyframes slide{to{transform:translateX(-50%)}}
+
+.wrap{max-width:1080px;margin:auto;padding:0 16px 80px}
+.steps{position:sticky;top:58px;z-index:5;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:0 0 28px;list-style:none;padding:0}
+.steps li{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--dim);padding:8px 14px;border-radius:99px;background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:var(--shadow);border:1px solid var(--line);transition:color .4s}
+.steps b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);font-size:12px;transition:background .5s var(--ease),transform .5s var(--ease)}
+.steps li.done{color:var(--txt)}.steps li.done b{background:var(--green);color:#fff;transform:scale(1.15) rotate(360deg)}
+
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:20px}
+section{position:relative;background:var(--card);border-radius:26px;padding:30px;box-shadow:var(--shadow);min-width:0;overflow:hidden;transition:transform .6s var(--ease),box-shadow .6s}
+section::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(420px circle at var(--mx,-999px) var(--my,-999px),var(--spot),transparent 60%);opacity:0;transition:opacity .4s}
+section:hover::before{opacity:1}
+section>*{position:relative}
+.js section.rv{opacity:0;transform:translateY(60px) scale(.97)}
+.js section.rv.in{opacity:1;transform:none;transition:opacity 1s var(--ease),transform 1s var(--ease)}
+.eyebrow{font-size:13px;font-weight:600;color:var(--blue);margin:0 0 4px;letter-spacing:.02em;text-transform:uppercase}
+h2{font-size:clamp(26px,3vw,34px);letter-spacing:-.025em;line-height:1.1;margin:0 0 8px}
+.lead{color:var(--dim);margin:0 0 20px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+
+button{font:inherit;font-size:15px;border:0;border-radius:99px;padding:10px 18px;min-height:40px;cursor:pointer;background:var(--soft);color:var(--txt);transition:transform .35s var(--ease),background .25s,box-shadow .3s}
+button:hover{filter:brightness(.96);transform:translateY(-1px)}button:active{transform:scale(.95)}
+button.primary{background:var(--blue);color:#fff}button.primary:hover{background:var(--blue-h);filter:none;box-shadow:0 8px 22px rgba(0,113,227,.3)}
+button.danger{background:var(--red-bg);color:var(--red)}
+button.on{background:var(--green);color:#fff;animation:pop .5s var(--ease)}
+button.busy{pointer-events:none;opacity:.7}
+@keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.08)}100%{transform:none}}
+button:focus-visible,textarea:focus-visible,#map i:focus-visible,.cta a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.seg{display:inline-flex;background:var(--soft);border-radius:99px;padding:3px;position:relative}
+.seg button{background:transparent;min-height:34px;padding:6px 16px}
+.seg button.sel{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.seg button:hover{transform:none}
+
+.msg{min-height:26px;margin-top:10px;font-size:15px;display:flex;gap:8px;align-items:flex-start;word-break:break-word}
+.msg.ok{color:var(--green)}.msg.bad{color:var(--red)}.msg.dim{color:var(--dim)}
+.msg.ok::before{content:"✓";font-weight:700}.msg.bad::before{content:"✕";font-weight:700}
+
+/* lock visual */
+.vault{display:flex;align-items:center;gap:22px;margin:4px 0 18px}
+#lock{width:84px;height:96px;flex:none;overflow:visible;color:var(--dim)}
+#lock .shackle{transition:transform .9s var(--ease);transform-origin:70px 40px}
+#lock .body{transition:fill .6s}
+#lock.open .shackle{transform:translateY(-12px) rotate(28deg)}
+#lock.open .body{fill:var(--green)}
+#lock.shake{animation:shake .45s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.pieces{display:flex;gap:8px}
+.pieces i{width:30px;height:30px;border-radius:9px;background:var(--soft);display:grid;place-items:center;font-style:normal;font-size:14px;color:var(--dim);transition:all .6s var(--ease)}
+.pieces i.got{background:var(--blue);color:#fff;transform:translateY(-4px) rotate(-8deg);box-shadow:0 6px 16px rgba(0,113,227,.3)}
+.vault p{margin:6px 0 0;font-size:14px;color:var(--dim)}
+
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}
+.stat div{background:var(--soft);border-radius:16px;padding:14px;transition:transform .4s var(--ease)}
+.stat div:hover{transform:translateY(-3px)}
+.stat strong{display:block;font-size:26px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--dim)}
+.fine{font-size:13px;color:var(--dim);margin-top:14px;word-break:break-all}
+
+/* map */
+#map{display:grid;grid-template-columns:repeat(25,1fr);gap:3px;margin:6px 0 10px}
+#map i{aspect-ratio:1;border-radius:3px;background:var(--cell);cursor:pointer;transition:transform .25s var(--ease),background .4s}
+#map:not(.in) i{transform:scale(0)}
+#map.in i{animation:cell .6s var(--ease) backwards;animation-delay:var(--d)}
+@keyframes cell{from{transform:scale(0)}}
+#map i:hover{transform:scale(1.5);z-index:1}
+#map i.off{background:var(--amber)}
+#map i.open{background:var(--green);animation:burst .7s var(--ease)}
+#map i.suspect{background:var(--red);animation:alarm 1.4s ease-out infinite}
+#map i.sel{outline:2px solid var(--blue);outline-offset:1px}
+@keyframes burst{0%{transform:scale(.4)}50%{transform:scale(1.9)}100%{transform:none}}
+@keyframes alarm{0%{box-shadow:0 0 0 0 rgba(255,59,48,.7);transform:none}50%{transform:scale(1.25)}100%{box-shadow:0 0 0 12px rgba(255,59,48,0);transform:none}}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c)}
+#sel{font-weight:600;margin-top:12px}
+
+textarea{width:100%;height:120px;background:var(--soft);color:var(--txt);border:1px solid transparent;border-radius:16px;padding:12px;font:13px/1.5 ui-monospace,"SF Mono",Consolas,monospace;resize:vertical;transition:border-color .3s}
+textarea:focus{border-color:var(--blue)}
+.result{display:grid;grid-template-columns:96px 1fr 70px;gap:10px;align-items:center;margin:10px 0;font-size:14px}
+.track{height:10px;background:var(--soft);border-radius:99px;overflow:hidden}
+.track b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),#af52de);border-radius:99px;transition:width 1.2s var(--ease)}
+.result:first-child .track b{background:linear-gradient(90deg,#ff375f,var(--red))}
+#log{max-height:260px;overflow:auto;margin:0;padding:0;list-style:none}
+#log li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+#log li.new{animation:fade .6s var(--ease)}
+#log li:last-child{border:0}#log li.bad{color:var(--red)}
+#log code{font:12px ui-monospace,"SF Mono",Consolas,monospace;color:var(--dim)}
+.full{grid-column:1/-1}
+
+/* celebration */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:50}
+footer{text-align:center;color:var(--dim);font-size:13px;padding:0 16px 40px}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto}
+  .hero h1 .w>span,#map i{transform:none}.hero p,.cta{opacity:1}
+  .js section.rv{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<nav><div class="bar-in">
+  <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a8 8 0 0 0-8 8v11l2.7-2 2.6 2 2.7-2 2.7 2 2.6-2L20 21V10a8 8 0 0 0-8-8Zm-3 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm6 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>Ghost Paper</span>
+  <span class="chip" id="pClock"></span><span class="chip" id="pRel"></span><span class="chip" id="pAudit"></span>
+  <button id="reset">Start over</button>
+</div></nav>
+
+<header class="hero">
+  <i class="orb a"></i><i class="orb b"></i><i class="orb c"></i>
+  <h1 id="title">Exam papers that <span class="grad">can’t leak</span> quietly.</h1>
+  <p>Locked until exam time. Opened only when 3 of 5 trustees agree. Works without internet. And if a paper leaks, we find where it came from.</p>
+  <div class="cta"><a href="#demo">Try it <span>↓</span></a></div>
+</header>
+
+<div class="marquee" aria-hidden="true"><div id="mq"></div></div>
+
+<div class="wrap" id="demo">
+  <ol class="steps" aria-label="Demo progress">
+    <li id="s1"><b>1</b>Lock</li><li id="s2"><b>2</b>Release</li><li id="s3"><b>3</b>Unlock</li><li id="s4"><b>4</b>Catch the leak</li>
+  </ol>
+
+  <div class="grid">
+    <section class="rv">
+      <p class="eyebrow">Step 1 and 2</p>
+      <h2>Nobody opens early. Nobody opens alone.</h2>
+      <p class="lead">Each trustee holds one piece of the key. Three pieces, at exam time, unlock the papers.</p>
+      <div class="vault">
+        <svg id="lock" viewBox="0 0 84 96" aria-hidden="true">
+          <path class="shackle" d="M20 44V28a22 22 0 0 1 44 0v16" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+          <rect class="body" x="6" y="42" width="72" height="52" rx="14" fill="var(--blue)"/>
+          <circle cx="42" cy="64" r="7" fill="#fff"/><rect x="39" y="66" width="6" height="14" rx="3" fill="#fff"/>
+        </svg>
+        <div><div class="pieces" id="pieces"></div><p id="pieceTxt">0 of 3 key pieces</p></div>
+      </div>
+      <div class="seg" role="group" aria-label="Clock"><button id="early">Before exam</button><button id="exam">Exam time</button></div>
+      <div class="row" id="trustees"></div>
+      <div class="row"><button class="primary" id="release">Release papers</button></div>
+      <div class="msg" id="relMsg" role="status"></div>
+      <div class="stat" id="fair"></div>
+      <p class="fine">Public fingerprint of all 500 papers: <span id="root"></span></p>
+    </section>
+
+    <section class="rv">
+      <p class="eyebrow">Step 3</p>
+      <h2>Every centre opens only its own paper.</h2>
+      <p class="lead">Pick a centre. Offline centres get a code by text message, small enough for one SMS.</p>
+      <div id="map" role="grid" aria-label="500 exam centres"></div>
+      <div class="legend"><span style="--c:var(--cell)">Online</span><span style="--c:var(--amber)">Offline</span><span style="--c:var(--green)">Unlocked</span><span style="--c:var(--red)">Leak source</span></div>
+      <div id="sel"></div>
+      <div class="row">
+        <button class="primary" id="open">Unlock this centre</button>
+        <button id="prove">Check it wasn’t swapped</button>
+      </div>
+      <div class="row">
+        <button class="danger" id="steal">Try a stolen code</button>
+        <button class="danger" id="forge">Try a fake code</button>
+      </div>
+      <div class="msg" id="cMsg" role="status"></div>
+    </section>
+
+    <section class="full rv">
+      <p class="eyebrow">Step 4</p>
+      <h2>Someone leaked questions. Who?</h2>
+      <p class="lead">Every centre’s paper is different, so leaked questions point back to where they came from, even when edited, mixed, or padded with fakes.</p>
+      <div class="row">
+        <button data-k="one">Leak 1 question</button>
+        <button data-k="partial">Leak with edits and a fake</button>
+        <button data-k="mixed">Leak from two centres</button>
+      </div>
+      <textarea id="leakText" aria-label="Leaked questions, one per line" placeholder="Or paste leaked questions here, one per line"></textarea>
+      <div class="row"><button class="primary" id="investigate">Find the source</button></div>
+      <div class="msg" id="verdict" role="status"></div>
+      <div id="bars"></div>
+    </section>
+
+    <section class="full rv">
+      <p class="eyebrow">Always on</p>
+      <h2>A record nobody can rewrite.</h2>
+      <p class="lead">Every action is chained to the one before it. Change or delete any line and the record shows it.</p>
+      <ul id="log"></ul>
+    </section>
+  </div>
+</div>
+<footer>Ghost Paper · ASTRA 2026 · built for VertechX14</footer>
+<canvas id="fx"></canvas>
+
+<script>
+const $ = id => document.getElementById(id);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let st, centre = 0, truth = null, inv = null, unlocked = false, caught = false, lastHash = null, wasReleased = false;
+const asInvestigator = async () => ({"X-Investigator-Key": inv ??= (await api("/demo/secrets/0")).investigator});
+
+async function api(path, body, headers) {
+  const r = await fetch(path, body === undefined ? {headers} :
+    {method: "POST", headers: {"Content-Type": "application/json", ...headers}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "request failed " + r.status);
+  return j;
+}
+function say(id, text, cls) {
+  const el = $(id); el.textContent = text; el.className = "msg " + (cls || "");
+  if (text && !calm) el.animate([{opacity: 0, transform: "translateY(8px)"}, {opacity: 1, transform: "none"}], {duration: 450, easing: "cubic-bezier(.16,1,.3,1)"});
+}
+function chip(id, text, cls) { $(id).textContent = text; $(id).className = "chip " + (cls || ""); }
+const friendly = m => ({"before release time": "It’s not exam time yet.", "not released": "Papers aren’t released yet.",
+  "open refused": "The code didn’t match this centre."}[m] || m.replace(/^need 3 approvals, have (\d)$/, "Needs 3 trustees. Only $1 so far."));
+
+const LABEL = {approve: e => `Trustee ${e.t} approved`, release: () => "Papers released", open: e => `Centre ${e.c} unlocked`,
+  open_denied: e => `Blocked attempt at centre ${e.c}`, demo_reset: () => "Demo restarted"};
+
+/* ---------- motion helpers ---------- */
+// hero words rise one by one
+(() => {
+  const h = $("title"); let i = 0;
+  const wrapWords = (node, grad) => node.textContent.split(/(\s+)/).map(w => {
+    if (!w.trim()) return document.createTextNode(w);
+    const o = document.createElement("span"), s = document.createElement("span");
+    o.className = "w" + (grad ? " grad" : ""); s.textContent = w; s.style.setProperty("--i", i++); o.append(s); return o;
+  });
+  h.replaceChildren(...[...h.childNodes].flatMap(n => wrapWords(n, n.nodeType === 1)));
+})();
+
+$("mq").innerHTML = (t => t + t)(["500 centres", "<b>3 of 5</b> trustees to open", "<b>1 SMS</b> unlocks offline", "every paper different",
+  "leaks traced to the centre", "record nobody can rewrite", "<b>0.48</b> max mark gap"].map(x => `<span>${x}</span><span>·</span>`).join(""));
+
+// cards slide in as you scroll
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .12});
+document.querySelectorAll(".rv,#map,.stat").forEach(el => io.observe(el));
+
+// soft spotlight follows the pointer on each card
+document.querySelectorAll("section").forEach(s => s.addEventListener("pointermove", e => {
+  const r = s.getBoundingClientRect(); s.style.setProperty("--mx", e.clientX - r.left + "px"); s.style.setProperty("--my", e.clientY - r.top + "px");
+}));
+
+// numbers count up
+function countUp(el, to, dec = 0, suffix = "") {
+  if (calm) return el.textContent = to.toFixed(dec) + suffix;
+  const t0 = performance.now(), d = 1400;
+  const f = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 4);
+    el.textContent = (to * e).toFixed(dec) + suffix; if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+
+// confetti burst from a point
+const fx = $("fx"), cx = fx.getContext("2d"); let bits = [];
+function burst(x, y, colors, n = 90) {
+  if (calm) return;
+  fx.width = innerWidth * devicePixelRatio; fx.height = innerHeight * devicePixelRatio; cx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 8;
+    bits.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: 3 + Math.random() * 4, c: colors[i % colors.length], life: 1, rot: Math.random() * 6}); }
+  if (bits.length === n) requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, innerWidth, innerHeight);
+  bits = bits.filter(b => b.life > 0);
+  for (const b of bits) { b.vy += .25; b.vx *= .98; b.x += b.vx; b.y += b.vy; b.life -= .012; b.rot += .2;
+    cx.save(); cx.globalAlpha = Math.max(0, b.life); cx.translate(b.x, b.y); cx.rotate(b.rot); cx.fillStyle = b.c;
+    cx.fillRect(-b.r, -b.r / 2, b.r * 2, b.r); cx.restore(); }
+  if (bits.length) requestAnimationFrame(tick); else cx.clearRect(0, 0, innerWidth, innerHeight);
+}
+const at = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const PARTY = ["#0071e3", "#af52de", "#ff375f", "#30d158", "#ffd60a"];
+function busy(btn, fn) { return async () => { btn.classList.add("busy"); try { await fn(); } finally { btn.classList.remove("busy"); } }; }
+
+/* ---------- app ---------- */
+async function refresh() {
+  st = await api("/state");
+  const exam = st.clock >= st.release_time;
+  chip("pClock", exam ? "Exam time" : "Before exam", exam ? "ok" : "");
+  chip("pRel", st.released ? "Released" : "Locked", st.released ? "ok" : "bad");
+  $("root").textContent = st.merkle_root.slice(0, 16) + "…";
+  $("early").classList.toggle("sel", !exam); $("exam").classList.toggle("sel", exam);
+  [...$("trustees").children].forEach((b, i) => { const on = st.approvals.includes(i + 1); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  const n = Math.min(3, st.approvals.length);
+  [...$("pieces").children].forEach((p, i) => p.classList.toggle("got", i < n));
+  $("pieceTxt").textContent = st.released ? "Unlocked. Papers are out." : `${n} of 3 key pieces`;
+  $("lock").classList.toggle("open", st.released);
+  if (st.released && !wasReleased && lastHash) burst(...at($("lock")), PARTY);
+  wasReleased = st.released;
+  $("s1").classList.add("done"); $("s2").classList.toggle("done", st.released);
+  $("s3").classList.toggle("done", unlocked); $("s4").classList.toggle("done", caught);
+  const a = await api("/audit", undefined, await asInvestigator());
+  chip("pAudit", a.valid ? "Record intact" : "Record tampered", a.valid ? "ok" : "bad");
+  const seen = lastHash;
+  const rows = a.entries.slice(-30).reverse().filter(e => LABEL[e.event.e]);
+  let fresh = seen !== null;
+  $("log").replaceChildren(...rows.map(e => {
+    if (e.hash === seen) fresh = false;
+    const li = document.createElement("li"), t = document.createElement("span"), h = document.createElement("code");
+    t.textContent = LABEL[e.event.e](e.event); h.textContent = e.hash.slice(0, 8);
+    li.className = (e.event.e === "open_denied" ? "bad " : "") + (fresh ? "new" : "");
+    li.append(t, h); return li;
+  }));
+  lastHash = rows[0]?.hash ?? "";
+}
+
+for (let i = 0; i < 3; i++) { const p = document.createElement("i"); p.textContent = "🔑"; $("pieces").append(p); }
+for (let i = 1; i <= 5; i++) {
+  const b = document.createElement("button");
+  b.textContent = "Trustee " + i;
+  b.onclick = busy(b, async () => {
+    try {
+      const s = await api("/demo/secrets/0");  // demo shortcut: each real trustee holds only their own key
+      await api(`/trustee/${i}/approve`, {share_hex: s.shares[i - 1]});
+      say("relMsg", `Trustee ${i} handed in their key piece.`, "ok");
+    } catch (e) { say("relMsg", friendly(e.message), "bad"); $("lock").classList.remove("shake"); void $("lock").offsetWidth; $("lock").classList.add("shake"); }
+    await refresh();
+  });
+  $("trustees").append(b);
+}
+$("early").onclick = async () => { await api("/clock", {now: 0}); refresh(); };
+$("exam").onclick = async () => { await api("/clock", {now: st.release_time}); refresh(); };
+$("release").onclick = busy($("release"), async () => {
+  try { await api("/release", {}); say("relMsg", "Released. Each centre can now open its own paper.", "ok"); }
+  catch (e) { say("relMsg", friendly(e.message), "bad"); $("lock").classList.remove("shake"); void $("lock").offsetWidth; $("lock").classList.add("shake"); }
+  await refresh();
+});
+$("reset").onclick = busy($("reset"), async () => {
+  await api("/demo/reset", {}); unlocked = caught = false; lastHash = null;
+  document.querySelectorAll("#map i").forEach(i => i.classList.remove("open", "suspect"));
+  ["relMsg", "cMsg", "verdict"].forEach(id => say(id, ""));
+  $("bars").replaceChildren(); $("leakText").value = ""; await refresh(); scrollTo({top: 0});
+});
+
+function pick(c) {
+  document.querySelector("#map .sel")?.classList.remove("sel");
+  centre = c; const el = $("map").children[c]; el.classList.add("sel");
+  $("sel").textContent = `Centre ${c} · ${el.classList.contains("off") ? "offline, code arrives by SMS" : "online"}`;
+}
+
+async function tryOpen(attack) {
+  try {
+    const t = await api(`/centre/${centre}/token`);
+    const s = await api(`/demo/secrets/${attack === "steal" ? (centre + 1) % 500 : centre}`);
+    let tok = t.token_hex;
+    if (attack === "forge") tok = tok.slice(0, -2) + (tok.endsWith("00") ? "01" : "00");
+    const r = await api(`/centre/${centre}/open`, {token_hex: tok, cred_hex: s.cred_hex});
+    const cell = $("map").children[centre]; cell.classList.add("open"); unlocked = true;
+    burst(...at(cell), ["#30d158", "#34c759", "#a8f0c0"], 40);
+    say("cMsg", `Centre ${centre} opened its ${r.question_count}-question paper with a ${t.bytes}-byte code.`, "ok");
+  } catch (e) {
+    if (attack && e.message === "open refused")
+      say("cMsg", attack === "steal" ? "Blocked. A code stolen from another centre is useless here." : "Blocked. A fake code is rejected.", "ok");
+    else say("cMsg", friendly(e.message), "bad");
+  }
+  await refresh();
+}
+$("open").onclick = busy($("open"), () => tryOpen());
+$("steal").onclick = busy($("steal"), () => tryOpen("steal"));
+$("forge").onclick = busy($("forge"), () => tryOpen("forge"));
+
+// your own browser re-checks the fingerprint, so nobody has to trust the server
+$("prove").onclick = async () => {
+  if (!crypto.subtle) return say("cMsg", "Open via http://localhost to run this check.", "bad");
+  const p = await api(`/centre/${centre}/bundle`);
+  const hex = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
+  let node = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([0, centre >> 8, centre & 255, ...hex(p.sealed_hex)])));
+  for (const s of p.proof) {
+    const sib = hex(s.sibling);
+    node = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([1, ...(s.right ? sib : node), ...(s.right ? node : sib)])));
+  }
+  const ok = [...node].map(b => b.toString(16).padStart(2, "0")).join("") === st.merkle_root;
+  say("cMsg", ok ? `Your browser checked it: centre ${centre}’s paper is the original.` : "This paper does not match. It was swapped.", ok ? "ok" : "bad");
+};
+
+document.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+  const l = await api("/demo/leak/" + b.dataset.k);
+  truth = l.truth; $("leakText").value = l.items.join("\n");
+  if (!calm) $("leakText").animate([{opacity: .2}, {opacity: 1}], {duration: 500});
+  say("verdict", "Leaked questions loaded. Press Find the source.", "dim"); $("bars").replaceChildren();
+});
+$("leakText").oninput = () => truth = null;
+
+$("investigate").onclick = busy($("investigate"), async () => {
+  const items = $("leakText").value.split("\n").filter(x => x.trim());
+  if (!items.length) return say("verdict", "Load or paste a leak first.", "bad");
+  let r;
+  try { r = await api("/leak", {items}, await asInvestigator()); } catch (e) { return say("verdict", e.message, "bad"); }
+  document.querySelectorAll("#map .suspect").forEach(i => i.classList.remove("suspect"));
+  $("bars").replaceChildren();
+  if (!r.top.length) return say("verdict", `None of these are real exam questions (${r.fabricated} made up). Nobody is accused.`, "dim");
+  const mixed = r.cover.length > 1, suspects = mixed ? r.cover : [r.top[0].centre];
+  suspects.forEach(c => $("map").children[c].classList.add("suspect")); caught = true;
+  let text = mixed ? `Questions came from ${r.cover.length} centres: ${r.cover.join(" and ")}.`
+    : r.ambiguous.length > 1 ? `Can’t be sure yet: ${r.ambiguous.length} centres fit. Most likely centre ${r.top[0].centre}.`
+    : `It came from centre ${r.top[0].centre}.`;
+  if (r.fabricated) text += ` Ignored ${r.fabricated} made-up line${r.fabricated > 1 ? "s" : ""}.`;
+  if (truth) text += ` Actual source: ${truth.join(" and ")}.`;
+  say("verdict", text, !mixed && r.confidence < 0.9 ? "dim" : "ok");
+  burst(...at($("investigate")), ["#ff375f", "#ff453a", "#ffd60a"], 60);
+  if (!mixed) $("bars").replaceChildren(...r.top.slice(0, 3).map(t => {
+    const d = document.createElement("div"), a = document.createElement("span"), w = document.createElement("div"),
+      b = document.createElement("b"), p = document.createElement("span");
+    d.className = "result"; w.className = "track";
+    a.textContent = "Centre " + t.centre; p.textContent = Math.round(t.posterior * 100) + "% sure";
+    w.append(b); d.append(a, w, p); setTimeout(() => b.style.width = (t.posterior * 100) + "%", 60); return d;
+  }));
+  await refresh();
+  setTimeout(() => $("map").scrollIntoView({behavior: calm ? "auto" : "smooth", block: "center"}), 900);
+});
+
+(async () => {
+  const cs = await api("/centres");
+  $("map").append(...cs.map((c, k) => {
+    const i = document.createElement("i");
+    i.title = `Centre ${c.id}${c.offline ? " (offline)" : ""}`; i.tabIndex = 0; i.setAttribute("role", "gridcell");
+    i.setAttribute("aria-label", i.title); if (c.offline) i.className = "off";
+    i.style.setProperty("--d", ((k % 25) + Math.floor(k / 25)) * 18 + "ms");  // diagonal wave
+    i.onclick = () => pick(c.id); i.onkeydown = e => { if (e.key === "Enter") pick(c.id); };
+    return i;
+  }));
+  pick(0);
+  const f = await api("/fairness"), spread = Math.max(...f.map(x => x.max - x.min));
+  const box = (small) => { const d = document.createElement("div"), s = document.createElement("strong"), t = document.createElement("span");
+    t.textContent = small; d.append(s, t); return [d, s]; };
+  const [b1, n1] = box("different papers"), [b2, n2] = box("max difference in marks"), [b3, n3] = box("SMS to unlock offline");
+  $("fair").replaceChildren(b1, b2, b3);
+  const go = () => { countUp(n1, 500); countUp(n2, spread, 2); countUp(n3, 1); };
+  new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { go(); o.disconnect(); } }).observe($("fair"));
+  await refresh();
+})().catch(e => say("relMsg", "Can’t reach the server. Start it with GP_DEMO=1.", "bad"));
+</script>
+</body>
+</html>

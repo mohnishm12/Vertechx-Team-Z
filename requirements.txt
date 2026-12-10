@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+httpx
+pytest
+numpy
+rapidfuzz
+cryptography
+pypdf
+python-pptx
