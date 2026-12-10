@@ -370,6 +370,20 @@ def test_copy_paste_leak_names_the_exact_copy():
     one = _inv().post("/leak", json={"items": _leak_of_copy(42, b, n=1)}).json()  # even one pasted question
     assert one["top"][0]["centre"] == 42 and one["copy_match"]["copy"] == 2
 
+def test_demo_sample_leak_traces_back_to_its_source():
+    released(); inv = _inv(); _copy("print")
+    assert inv.get("/demo/sample-leak").status_code == 404  # real investigator: no demo door
+    api.db.put("demo_logins", {"password": "x" * 10, "accounts": ["investigator"]})
+    try:
+        assert who("registrar").get("/demo/sample-leak").status_code == 403
+        for _ in range(3):
+            smp = inv.get("/demo/sample-leak").json()
+            r = inv.post("/leak", json={"items": smp["lines"]}).json()
+            assert len(smp["lines"]) == 5 and r["top"][0]["centre"] == smp["centre"]
+            assert smp["copy"] and r["copy_match"]["copy"] == smp["copy"]  # centre 42 has logged copies, so the copy is traced too
+    finally:
+        with api.db.tx() as t: t.run("DELETE FROM meta WHERE k='demo_logins'")
+
 def test_retyped_or_forged_copy_marks_name_no_copy():
     released(); cp = _copy("print")
     retyped = [_norm(x) for x in _leak_of_copy(42, cp, n=5)]  # photo / retype: invisible marks gone

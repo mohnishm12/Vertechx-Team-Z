@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from ghost import *
-from variants import apply_variant, combine_scores, copy_fit, copy_plan, decode_variant, mark_fit, normalise, order_signature
+from variants import apply_variant, combine_scores, apply_copy, copy_fit, copy_plan, decode_variant, mark_fit, normalise, order_signature
 import auth, db, llm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -268,6 +268,23 @@ def demo_secret(request: Request):
     i = int(u["username"][-1]); row = db.get(f"share{i}") or db.get(f"demo_share{i}")
     if not row: raise HTTPException(404, "no demo share for this exam")
     return dict(share_hex=_dec(bytes.fromhex(row), b"pending%d" % i).hex())
+
+@app.get("/demo/sample-leak")
+def demo_sample_leak(request: Request):
+    """Demo mode, demo investigator only: five questions as one centre's opened copy shows them (invisible marks kept),
+    to paste into the leak desk. The answer comes back too, so the demo can show the trace was right."""
+    u = auth.need(request, "investigator")
+    if not _demo_user(u): raise HTTPException(404, "demo sign-ins are off")
+    e = exam()
+    if not released(): raise HTTPException(403, "papers are not open yet: a leak can only come from an opened paper")
+    rng = secrets.SystemRandom(); opened = [r[0] for r in db.read("SELECT DISTINCT centre FROM copies")]
+    c = rng.choice(opened) if opened else rng.randrange(len(e.papers))  # prefer a centre with a logged copy, so the copy is traced too
+    cp = rng.choice(_copies(c))["copy"] if opened else None
+    lines = []
+    for i in rng.sample(e.papers[c], 5):
+        t = apply_variant(e.texts[i], c, e.vsecret)
+        lines.append(apply_copy(t, copy_plan(e.vsecret, c, cp, e.texts[i])) if cp else t)
+    return dict(lines=lines, centre=c, copy=cp)
 
 @app.post("/auth/logout")
 def logout(request: Request, response: Response):

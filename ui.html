@@ -1408,7 +1408,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
     <div class="card-h"><h2 id="lkH"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></span>Trace a leak</h2></div>
     <form class="stack" data-lform novalidate>
       <div class="field"><label for="lkT">Leaked questions</label><textarea class="input" id="lkT" rows="8" aria-describedby="lkTH"></textarea><span class="help" id="lkTH">One question per line, as it appeared in the leak.</span></div>
-      <div><button class="btn btn-p" type="submit" data-lbtn>Find the source</button></div>
+      <div class="row"><button class="btn btn-p" type="submit" data-lbtn>Find the source</button> <button class="btn btn-s" type="button" data-sample hidden>Paste a sample leak</button></div>
       <p class="msg" data-verdict role="status" aria-live="polite"></p>
       <div class="results" data-bars></div>
       <div class="tiles" data-tiles hidden></div>
@@ -2688,6 +2688,18 @@ function deskInvestigator(host) {
     map.replaceChildren(...cs.map(c => h("i", {class: c.offline ? "off" : "", title: `Centre ${c.id}${c.offline ? " (offline)" : ""}`})));
     q("[data-mapn]").textContent = `${fmt(cs.length)} centres, ${fmt(cs.filter(c => c.offline).length)} offline`;
   }).catch(() => map.setAttribute("aria-label", "Map unavailable"));
+  let sample = null;  // demo only: where the pasted sample really came from, shown after the trace
+  (demoReady || Promise.resolve()).then(() => {
+    const b = q("[data-sample]");
+    if (!DEMO || !S.me || !DEMO.accounts.includes(S.me.username)) return;
+    b.hidden = false;
+    b.onclick = async () => {
+      try { const r = await api("/demo/sample-leak"); q("#lkT").value = r.lines.join("\n"); sample = r;
+        say(q("[data-verdict]"), "Five questions from a random centre's opened paper, invisible marks included. Press Find the source.", ""); }
+      catch (er) { say(q("[data-verdict]"), er.status === 403 ? "Papers are not open yet. A sample leak needs a released exam." : er.status === 404 ? "No sealed exam to take a sample from." : nice(er), "bad"); }
+    };
+  });
+  q("#lkT").addEventListener("input", () => { sample = null; });
   q("[data-lform]").onsubmit = async e => {
     e.preventDefault();
     const items = q("#lkT").value.split("\n").map(x => x.trim()).filter(Boolean), v = q("[data-verdict]"), btn = q("[data-lbtn]");
@@ -2713,6 +2725,7 @@ function deskInvestigator(host) {
     if (r.copy_match) text += ` Exact copy: copy ${r.copy_match.copy} (${r.copy_match.kind === "print" ? "printout" : "screen"}).`;
     if (r.fabricated) text += ` Ignored ${r.fabricated} made-up line${r.fabricated > 1 ? "s" : ""}.`;
     if (r.rescued_by_claude) text += ` A language model helped read ${r.rescued_by_claude} messy line${r.rescued_by_claude > 1 ? "s" : ""}.`;
+    if (sample) text += ` Check: the sample really came from centre ${sample.centre}${sample.copy ? `, copy ${sample.copy}` : ""}.`;
     say(v, text, !mixed && (r.confidence ?? 1) < .9 ? "warn" : "ok");
     const bars = top.slice(0, 5).map(t => { const b = h("span", {class: "bar"}); requestAnimationFrame(() => requestAnimationFrame(() => b.style.setProperty("--w", t.posterior)));
       return h("div", {class: "result"}, h("span", null, `Centre ${t.centre}`), h("span", {role: "img", "aria-label": `${Math.round(t.posterior * 100)} percent`}, b), h("span", null, Math.round(t.posterior * 100) + "%")); });
