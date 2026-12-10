@@ -11,6 +11,8 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "adduser":
         pw = getpass.getpass(f"password for {sys.argv[2]} (10+ chars): ")
         auth.add_user(sys.argv[2].lower(), pw, must_change=True); print("ok")
+    elif len(sys.argv) == 3 and sys.argv[1] == "clearmfa":  # lost phone, incl. the admin's own
+        auth.mfa_clear(sys.argv[2].lower()); print("two-step sign-in cleared; the account is signed out everywhere")
     elif sys.argv[1:] == ["samplebank"]:
         import csv, secrets
         from ghost import make_bank

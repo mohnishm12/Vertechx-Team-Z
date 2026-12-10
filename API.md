@@ -68,11 +68,11 @@ Accounts are created only by the admin, with a temporary password; the user must
 ## v4 additions (contract for the UI; backend in progress)
 
 ### Public transparency (no sign-in)
-- `GET /api/checkpoint` → `{exam_id, audit_len, audit_head, merkle_root, release_time, at, log_pub, sig, message}`.
+- `GET /api/checkpoint?nonce=<up to 64 lowercase hex>` → `{exam_id, audit_len, audit_head, merkle_root, release_time, at, nonce, log_pub, sig, message}`. Send a fresh random nonce to prove the answer is live, not replayed.
   `message` is the exact UTF-8 text that was signed:
-  `ghostpaper-checkpoint-v1\n{exam_id or -}\n{audit_len}\n{audit_head}\n{merkle_root or -}\n{release_time or 0}\n{at}`.
+  `ghostpaper-checkpoint-v1\n{exam_id or -}\n{audit_len}\n{audit_head}\n{merkle_root or -}\n{release_time or 0}\n{at}\n{nonce or -}`. Display values parsed from `message`, not the plain JSON fields: only `message` is signed.
   `sig` = Ed25519 signature (hex, 64 bytes) over `message`, by the server's log key; `log_pub` = that public key (hex, 32 bytes).
-  The log key is stable for the deployment (derived from the state key), so anyone can pin it.
+  The log key is stable for the deployment, so anyone can pin it. It comes from `GP_LOG_SIGNING_KEY` (64 hex) when set, else it is derived from the state key.
   The browser verifies with WebCrypto `crypto.subtle.importKey("raw", pub, {name:"Ed25519"}, false, ["verify"])` then `verify("Ed25519", ...)`.
 - `GET /api/certificate` → the signed exam certificate (404 before an exam is sealed):
   `{exam_id, sealed_at, release_time, centres, papers, questions, merkle_root, token_pub, share_hashes: [5 hex], log_pub, sig, message}`.
@@ -81,8 +81,10 @@ Accounts are created only by the admin, with a temporary password; the user must
 
 ### Two-step sign-in (TOTP, RFC 6238: SHA-1, 6 digits, 30 s; works with Google Authenticator, Authy, 1Password, Microsoft Authenticator)
 - `GET /auth/me` now also returns `mfa: true|false`.
-- `POST /auth/mfa/setup` (signed in, password already changed) → `{secret, otpauth_uri}`. `secret` is base32. Not active until enabled.
-- `POST /auth/mfa/enable {code}` → `{ok}`; 401 on a wrong code.
+- `POST /auth/mfa/setup {password}` (signed in, password already changed) → `{secret, otpauth_uri}`. 401 if the password is wrong. `secret` is base32. Not active until enabled.
+- `POST /auth/mfa/enable {code}` → `{ok}`; 401 on a wrong code, 429 after 10 wrong codes in 15 min.
 - `POST /auth/mfa/disable {code}` → `{ok}`; needs a current code.
+  Both sign the account out everywhere else and set a fresh session cookie on this browser.
+- `POST /admin/users/{name}/mfa/clear` (admin) → `{ok}`: lost phone. Works for trustees even while sealed (password and key share untouched); signs that account out. 404 if two-step isn't on. The admin's own: `python manage.py clearmfa admin` on the server.
 - `POST /auth/login {username, password, code?}`: if the account has two-step sign-in and the password is right but `code` is missing → 401 `{"detail": "code required"}`; wrong code → 401 `{"detail": "wrong code"}`. Wrong codes count toward lockout. A code can't be used twice.
 - When the admin resets an account (POST /admin/users), its two-step sign-in is switched off with it.

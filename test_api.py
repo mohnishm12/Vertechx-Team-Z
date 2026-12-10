@@ -292,12 +292,15 @@ def test_two_step_sign_in():
     import base64 as _b, time as _t
     s = who("investigator")
     assert s.get("/auth/me").json()["mfa"] is False
-    sec = s.post("/auth/mfa/setup").json()
+    assert s.post("/auth/mfa/setup", json={"password": "wrong-wrong"}).status_code == 401
+    sec = s.post("/auth/mfa/setup", json={"password": PW}).json()
     assert sec["otpauth_uri"].startswith("otpauth://totp/") and not api.auth.mfa_enabled("investigator")  # not on until confirmed
     raw = _b.b32decode(sec["secret"] + "=" * (-len(sec["secret"]) % 8))
     step = int(_t.time()) // 30
     assert s.post("/auth/mfa/enable", json={"code": "000000" if api.auth._totp(raw, step) != "000000" else "111111"}).status_code == 401
+    assert s.post("/auth/mfa/enable", json={"code": "é12345"}).status_code == 401  # non-ASCII: refused, not a crash
     assert s.post("/auth/mfa/enable", json={"code": api.auth._totp(raw, step)}).status_code == 200
+    assert s.get("/auth/me").status_code == 200  # this session gets a fresh cookie; others are signed out
     assert "enc" not in str(api.db.read("SELECT secret FROM mfa")) and sec["secret"] not in str(api.db.read("SELECT secret FROM mfa"))
     n = TestClient(api.app, base_url="http://localhost", headers=H)
     r = n.post("/auth/login", json={"username": "investigator", "password": PW})
@@ -310,6 +313,12 @@ def test_two_step_sign_in():
     with api.db.tx() as t: t.run("UPDATE mfa SET last_step=? WHERE username=?", step - 5, "investigator")
     assert n.post("/auth/mfa/disable", json={"code": api.auth._totp(raw, step)}).status_code == 200
     assert not api.auth.mfa_enabled("investigator")
+    # lost phone: the admin clears two-step without touching the password
+    assert n.post("/auth/mfa/setup", json={"password": PW}).status_code == 200
+    with api.db.tx() as t: t.run("UPDATE mfa SET enabled=1 WHERE username=?", "investigator")
+    assert ADMIN.post("/admin/users/investigator/mfa/clear").status_code == 200 and not api.auth.mfa_enabled("investigator")
+    assert n.get("/auth/me").status_code == 401  # signed out everywhere
+    assert ADMIN.post("/admin/users/admin/mfa/clear").status_code == 403
     with api.db.tx() as t: t.run("DELETE FROM fails")
 
 
@@ -317,5 +326,5 @@ def test_zz_archive_back_to_setup():  # last: changes the exam
     assert ADMIN.post("/admin/exam/archive", json={"confirm": "yes"}).status_code == 422
     assert ADMIN.post("/admin/exam/archive", json={"confirm": "ARCHIVE"}).json()["phase"] == "setup"
     assert c.get("/api/state").json()["phase"] == "setup" and c.get("/centre/1/token").status_code == 404
-    assert INV.get("/audit").json()["valid"]
+    assert who("investigator").get("/audit").json()["valid"]  # INV was signed out by the two-step test
 

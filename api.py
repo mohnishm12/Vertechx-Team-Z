@@ -28,7 +28,8 @@ _aead = AESGCM(KEY)
 def _enc(b: bytes, ad: bytes): n = os.urandom(12); return n + _aead.encrypt(n, b, ad)
 def _dec(b: bytes, ad: bytes): return _aead.decrypt(b[:12], b[12:], ad)
 # transparency log key: stable for the deployment (derived from the state key) so anyone can pin its public half
-_logkey = Ed25519PrivateKey.from_private_bytes(hashlib.sha256(b"gp-log-signing|" + KEY).digest())
+# ponytail: derived by default; set GP_LOG_SIGNING_KEY (64 hex) so whoever holds the state key can't also forge checkpoints
+_logkey = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(os.getenv("GP_LOG_SIGNING_KEY", "")) or hashlib.sha256(b"gp-log-signing|" + KEY).digest())
 LOG_PUB = _logkey.public_key().public_bytes_raw().hex()
 def _signed(message: str): return dict(log_pub=LOG_PUB, sig=_logkey.sign(message.encode()).hex(), message=message)
 
@@ -155,6 +156,7 @@ def _cookie(resp: Response, value: str, request: Request):
 class Share(BaseModel): share_hex: str = Field(max_length=64)
 class Login(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200); code: str = Field("", max_length=12)
 class Code(BaseModel): code: str = Field(max_length=12)
+class PwOnly(BaseModel): password: str = Field(max_length=200)
 class Pw(BaseModel): old: str = Field(max_length=200); new: str = Field(max_length=200)
 class Leak(BaseModel): items: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=200)
 class NewUser(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200)
@@ -190,12 +192,13 @@ def fairness():
     return [dict(theta=t, min=float(sc[:, i].min()), max=float(sc[:, i].max())) for i, t in enumerate((-1, 0, 1))]
 
 @app.get("/api/checkpoint")
-def checkpoint():
+def checkpoint(nonce: str = ""):
     """Signed tree head: exam, audit length and head hash, Merkle root, time. Anyone can verify and keep it to catch a rewrite later."""
     e, eid = exam(False), db.get("exam_id")
     last = db.read("SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1")  # one read: length and head always match
-    f = [eid or "-", last[0][0] if last else 0, last[0][1] if last else "0" * 64, e.root.hex() if e else "-", e.T if e else 0, now()]
-    d = dict(exam_id=eid, audit_len=f[1], audit_head=f[2], merkle_root=e.root.hex() if e else None, release_time=e.T if e else None, at=f[5])
+    if not re.fullmatch(r"[0-9a-f]{0,64}", nonce): raise HTTPException(422, "nonce: up to 64 lowercase hex characters")
+    f = [eid or "-", last[0][0] if last else 0, last[0][1] if last else "0" * 64, e.root.hex() if e else "-", e.T if e else 0, now(), nonce or "-"]
+    d = dict(exam_id=eid, audit_len=f[1], audit_head=f[2], merkle_root=e.root.hex() if e else None, release_time=e.T if e else None, at=f[5], nonce=nonce or None)
     return d | _signed("ghostpaper-checkpoint-v1\n" + "\n".join(map(str, f)))
 
 @app.get("/api/certificate")
@@ -252,15 +255,22 @@ def logout(request: Request, response: Response):
 def me(request: Request): u = auth.need(request, temp_ok=True); return u | dict(mfa=auth.mfa_enabled(u["username"]))
 
 @app.post("/auth/mfa/setup")
-def mfa_setup(request: Request): return auth.mfa_setup(auth.need(request)["username"])
+def mfa_setup(b: PwOnly, request: Request): return auth.mfa_setup(auth.need(request)["username"], b.password)
 
 @app.post("/auth/mfa/enable")
-def mfa_enable(b: Code, request: Request):
-    u = auth.need(request)["username"]; auth.mfa_set(u, b.code, True); log.add({"e": "mfa_on", "u": u}); return dict(ok=True)
+def mfa_enable(b: Code, request: Request, response: Response):
+    u = auth.need(request)["username"]; _cookie(response, auth.mfa_set(u, b.code, True), request); log.add({"e": "mfa_on", "u": u}); return dict(ok=True)
 
 @app.post("/auth/mfa/disable")
-def mfa_disable(b: Code, request: Request):
-    u = auth.need(request)["username"]; auth.mfa_set(u, b.code, False); log.add({"e": "mfa_off", "u": u}); return dict(ok=True)
+def mfa_disable(b: Code, request: Request, response: Response):
+    u = auth.need(request)["username"]; _cookie(response, auth.mfa_set(u, b.code, False), request); log.add({"e": "mfa_off", "u": u}); return dict(ok=True)
+
+@app.post("/admin/users/{name}/mfa/clear")
+def admin_clear_mfa(name: str, request: Request):
+    """Lost phone. Allowed even for a frozen trustee: it hands over nothing (password and key share are untouched)."""
+    a = auth.need(request, "admin")
+    if name == "admin": raise HTTPException(403, "clear the admin's two-step from the server: python manage.py clearmfa admin")
+    auth.mfa_clear(name); log.add({"e": "mfa_cleared", "u": name, "by": a["username"]}); return dict(ok=True)
 
 @app.post("/auth/password")
 def password(b: Pw, request: Request, response: Response):
