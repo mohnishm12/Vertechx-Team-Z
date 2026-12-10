@@ -483,6 +483,7 @@ footer a{color:var(--muted)}
 footer .brand{font-size:15px;min-height:0;margin:0}
 
 /* ============ verify ============ */
+.demo{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}.demo-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .phead{padding-top:48px;padding-bottom:28px}
 @media (min-width:1024px){.phead{padding-top:72px;padding-bottom:36px}}
 .phead h1{font-family:var(--serif);font-weight:400;font-size:clamp(2.4rem,1.6rem + 3.4vw,4.2rem);line-height:1.02;letter-spacing:-.035em;margin-top:16px;max-width:16ch}
@@ -688,6 +689,31 @@ dialog .row{justify-content:flex-end;margin-top:10px}
   .slip .sig div{border-top:1px solid #000;padding-top:2mm;font-size:10pt}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important}}
+
+/* ===== glass: frosted panels over a soft navy and brass field ===== */
+:root{--glass:rgb(255 255 255 / .42);--glass-hi:rgb(255 255 255 / .9);--glass-edge:rgb(255 255 255 / .75);--glass-shade:rgb(15 26 46 / .06);
+  --field-a:rgb(29 59 139 / .30);--field-b:rgb(176 138 62 / .28);--field-c:rgb(29 59 139 / .18)}
+[data-theme=dark]{--glass:rgb(20 30 54 / .42);--glass-hi:rgb(30 44 78 / .7);--glass-edge:rgb(160 185 255 / .16);--glass-shade:rgb(0 0 0 / .25);
+  --field-a:rgb(70 110 230 / .34);--field-b:rgb(217 185 110 / .16);--field-c:rgb(90 120 220 / .22)}
+body{background:transparent}
+body::before{content:"";position:fixed;inset:-10vmax;z-index:-1;pointer-events:none;
+  background:radial-gradient(38vmax 30vmax at 12% 8%,var(--field-a),transparent 70%),
+             radial-gradient(34vmax 28vmax at 92% 22%,var(--field-b),transparent 70%),
+             radial-gradient(44vmax 34vmax at 70% 96%,var(--field-c),transparent 70%),
+             radial-gradient(30vmax 26vmax at 6% 78%,var(--field-b),transparent 72%)}
+.card,.vault,.trace,.menu,dialog,.tkey,.input,.btn-s,.acct-b{background:var(--glass);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+.card,.vault,.trace,.menu,dialog{border-color:var(--glass-edge);
+  box-shadow:0 18px 50px -22px rgb(10 20 50 / .35),inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-shade)}
+.card .card,.card .input,.card .btn-s,.card .tkey,.vault .tkey,.menu .btn-s{-webkit-backdrop-filter:none;backdrop-filter:none}
+.users th{background:var(--glass-hi)}
+dialog::backdrop{background:rgb(10 16 32 / .35);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+@media (hover:hover){.card{transition:transform var(--d3) var(--ease),box-shadow var(--d3) var(--ease)}}
+@media (prefers-reduced-transparency:reduce){
+  body::before{display:none}
+  .card,.vault,.trace,.menu,dialog,.tkey,.input,.btn-s,.acct-b{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .card,.vault,.trace,.menu,dialog,.tkey,.input,.btn-s,.acct-b{background:var(--surface)}}
 </style>
 </head>
 <body>
@@ -1025,6 +1051,10 @@ dialog .row{justify-content:flex-end;margin-top:10px}
       <p class="msg" id="inMsg" role="status" aria-live="polite"></p>
       <button class="btn btn-p btn-lg" id="inBtn" type="submit">Sign in</button>
     </form>
+    <div class="demo" id="demoW" hidden>
+      <p class="help">Test accounts for this trial. One tap signs you in.</p>
+      <div class="demo-list" id="demoList"></div>
+    </div>
     <p class="foot">Forgot your password or lost your authenticator? Your exam controller can reset the account.</p>
   </div>
 </div>
@@ -1833,7 +1863,16 @@ $("#vsF").onsubmit = async e => {
 /* ================= SIGN IN (with two-step) ================= */
 let needCode = false;
 function showCode(on) { needCode = on; $("#inCodeW").classList.toggle("open", on); $("#inC").disabled = !on; if (!on) $("#inC").value = ""; }
-function renderSignin() { say($("#inMsg"), S.note, ""); S.note = ""; }
+function renderSignin() { say($("#inMsg"), S.note, ""); S.note = ""; loadDemo(); }
+let demoTried = false;
+async function loadDemo() {  // shown only while the owner has demo sign-ins on (server answers 404 otherwise)
+  if (demoTried) return; demoTried = true;
+  let d; try { d = await api("/auth/demo-accounts"); } catch { return; }
+  const label = n => n.startsWith("trustee") ? "Trustee " + n.slice(7) : n.startsWith("centre-") ? "Centre " + n.slice(7) : ROLE[n] || n;
+  $("#demoList").replaceChildren(...d.accounts.map(n => h("button", {class: "btn btn-s btn-sm", type: "button", onclick: () => {
+    if (needCode) showCode(false); $("#inU").value = n; $("#inP").value = d.password; $("#fIn").requestSubmit(); }}, label(n))));
+  $("#demoW").hidden = false;
+}
 $("#inU").addEventListener("input", () => needCode && showCode(false));
 $("#inC").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) $("#fIn").requestSubmit(); });
 $("#fIn").onsubmit = async e => {

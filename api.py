@@ -245,6 +245,13 @@ def login(b: Login, request: Request, response: Response):
     user, tok = auth.login(b.username, b.password, _ip(request), b.code)
     _cookie(response, tok, request); return user
 
+@app.get("/auth/demo-accounts")
+def demo_accounts():
+    """Only when the owner turned demo sign-ins on (`manage.py demo on`): test accounts sharing one published password."""
+    d = db.get("demo_logins")
+    if not d: raise HTTPException(404, "demo sign-ins are off")
+    return d
+
 @app.post("/auth/logout")
 def logout(request: Request, response: Response):
     u = auth.current(request)
