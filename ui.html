@@ -741,6 +741,8 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .card,.vault,.trace,.menu,dialog,.tkey,.input,.btn-s,.acct-b{background:var(--surface)}}
 /* demo accounts */
+@media (max-width:599px){#hDemo{display:none !important}}
+@media (max-width:359px){#hVerify{display:none !important}}
 .in-row{display:flex;gap:10px;flex-wrap:wrap}.in-row .btn{flex:1 1 140px}
 .demo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:16px}
 .demo-role{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px;border-radius:var(--r-lg);border:1px solid var(--glass-edge);
