@@ -1,15 +1,58 @@
 """Logins: scrypt password hashes in the DB, stateless signed session cookies, lockout after repeated failures.
 A session is `username.ver.expiry.hmac`; bumping a user's `ver` (password change, logout-all) kills old cookies."""
-import hashlib, hmac, os, re, secrets, time
+import base64, hashlib, hmac, os, re, secrets, struct, time
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException, Request
 import db
 
 COOKIE, TTL = "gp_session", 8 * 3600
 ROLES = ("admin", "trustee", "registrar", "centre", "investigator")
 MAX_FAILS, WINDOW = 10, 15 * 60
-_KEY = [b""]
+_KEY = [b"", None]
 
-def set_key(k: bytes): _KEY[0] = hashlib.sha256(b"gp-session|" + k).digest()
+def set_key(k: bytes):
+    _KEY[0] = hashlib.sha256(b"gp-session|" + k).digest()
+    _KEY[1] = AESGCM(hashlib.sha256(b"gp-mfa|" + k).digest())  # TOTP secrets are stored encrypted
+
+# ---------- two-step sign-in: TOTP, RFC 6238 (SHA-1, 6 digits, 30 s), as every authenticator app expects ----------
+def _totp(secret: bytes, step: int):
+    d = hmac.new(secret, struct.pack(">Q", step), hashlib.sha1).digest(); o = d[-1] & 15
+    return "%06d" % ((struct.unpack(">I", d[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000)
+
+def _mfa_row(t, username):
+    r = t.one("SELECT secret, enabled, last_step FROM mfa WHERE username=?", username)
+    if not r: return None
+    raw = bytes.fromhex(r[0]); return _KEY[1].decrypt(raw[:12], raw[12:], b"mfa:" + username.encode()), bool(r[1]), r[2]
+
+def _mfa_check(t, username, code, secret, last):
+    """True and burns the step if `code` is valid now (one step of clock drift either way) and newer than the last one used."""
+    code, step = (code or "").strip().replace(" ", ""), int(time.time()) // 30
+    for s in (step - 1, step, step + 1):
+        if s > last and hmac.compare_digest(_totp(secret, s), code):
+            t.run("UPDATE mfa SET last_step=? WHERE username=?", s, username); return True
+    return False
+
+def mfa_enabled(username):
+    r = db.read("SELECT enabled FROM mfa WHERE username=?", username); return bool(r and r[0][0])
+
+def mfa_setup(username):
+    secret = os.urandom(20); n = os.urandom(12)
+    enc = (n + _KEY[1].encrypt(n, secret, b"mfa:" + username.encode())).hex()
+    with db.tx() as t:
+        r = t.one("SELECT enabled FROM mfa WHERE username=?", username)
+        if r and r[0]: raise HTTPException(409, "two-step sign-in is already on")
+        t.run("DELETE FROM mfa WHERE username=?", username)
+        t.run("INSERT INTO mfa (username, secret, enabled, last_step) VALUES (?, ?, 0, 0)", username, enc)
+    b32 = base64.b32encode(secret).decode().rstrip("=")
+    return dict(secret=b32, otpauth_uri=f"otpauth://totp/Ghost%20Paper:{username}?secret={b32}&issuer=Ghost%20Paper&digits=6&period=30")
+
+def mfa_set(username, code, on):
+    with db.tx() as t:
+        r = _mfa_row(t, username)
+        if not r or (on and r[1]) or (not on and not r[1]): raise HTTPException(409, "nothing to change")
+        if not _mfa_check(t, username, code, r[0], r[2]): raise HTTPException(401, "wrong code")
+        if on: t.run("UPDATE mfa SET enabled=1 WHERE username=?", username)
+        else: t.run("DELETE FROM mfa WHERE username=?", username)
 
 def hash_pw(pw):
     salt = os.urandom(16)
@@ -40,9 +83,9 @@ def add_user(username, pw, must_change=False, t=None):
     sql = ("INSERT INTO users (username, role, centre, pw, must_change, ver) VALUES (?, ?, ?, ?, ?, ?) "
            "ON CONFLICT (username) DO UPDATE SET pw = excluded.pw, must_change = excluded.must_change, ver = users.ver + 1")
     args = (username, role, centre, hash_pw(pw), int(must_change), int(time.time()))  # time-based: a re-created user never revives old cookies
-    if t: t.run(sql, *args)
+    if t: t.run(sql, *args); t.run("DELETE FROM mfa WHERE username=?", username)  # a reset account starts without two-step
     else:
-        with db.tx() as tt: tt.run(sql, *args)
+        with db.tx() as tt: tt.run(sql, *args); tt.run("DELETE FROM mfa WHERE username=?", username)
 
 def _sign(body): return hmac.new(_KEY[0], body.encode(), hashlib.sha256).hexdigest()
 
@@ -50,7 +93,7 @@ def make_session(username, ver):
     body = f"{username}.{ver}.{int(time.time()) + TTL}"
     return body + "." + _sign(body)
 
-def login(username, pw, ip="?"):
+def login(username, pw, ip="?", code=None):
     username = (username or "").strip().lower()[:32]
     now, key = db.now(), f"{username}|{ip}"[:96]  # per address: strangers can't lock a trustee out
     with db.tx() as t:
@@ -63,6 +106,13 @@ def login(username, pw, ip="?"):
     if not check_pw(pw or "", row[3] if row else _dummy()) or not row:
         with db.tx() as t: t.run("INSERT INTO fails (username, at) VALUES (?, ?)", key, now)
         raise HTTPException(401, "wrong username or password")
+    with db.tx() as t:
+        m = _mfa_row(t, username)
+        if m and m[1] and not code: raise HTTPException(401, "code required")  # password was right: not a failure, ask for the code
+        bad = bool(m and m[1]) and not _mfa_check(t, username, code, m[0], m[2])
+    if bad:
+        with db.tx() as t: t.run("INSERT INTO fails (username, at) VALUES (?, ?)", key, now)
+        raise HTTPException(401, "wrong code")
     with db.tx() as t:
         t.run("UPDATE users SET last_login=? WHERE username=?", now, username)
         t.run("DELETE FROM fails WHERE username=?", key)

@@ -273,8 +273,49 @@ def test_security_headers():
     assert "default-src 'none'" in h["content-security-policy"] and h["cache-control"] == "no-store"
 
 
+def test_signed_checkpoint_and_certificate():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    import json as _j
+    for path in ("/api/checkpoint", "/api/certificate"):
+        d = c.get(path).json()
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(d["log_pub"])).verify(bytes.fromhex(d["sig"]), d["message"].encode())
+        with pytest.raises(Exception):
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(d["log_pub"])).verify(bytes.fromhex(d["sig"]), d["message"].replace("1", "2", 1).encode())
+    cp, cert = c.get("/api/checkpoint").json(), c.get("/api/certificate").json()
+    assert cp["merkle_root"] == E.root.hex() and cp["message"].split("\n")[2] == str(cp["audit_len"]) and cp["audit_head"] == api.log.h.hex()
+    body = {k: v for k, v in cert.items() if k not in ("sig", "message")}
+    assert cert["message"] == "ghostpaper-certificate-v1\n" + _j.dumps(body, sort_keys=True, separators=(",", ":"))
+    assert cert["share_hashes"][0] == __import__("hashlib").sha256(bytes.fromhex(SHARES[1])).hexdigest() and cert["papers"] == 500
+
+
+def test_two_step_sign_in():
+    import base64 as _b, time as _t
+    s = who("investigator")
+    assert s.get("/auth/me").json()["mfa"] is False
+    sec = s.post("/auth/mfa/setup").json()
+    assert sec["otpauth_uri"].startswith("otpauth://totp/") and not api.auth.mfa_enabled("investigator")  # not on until confirmed
+    raw = _b.b32decode(sec["secret"] + "=" * (-len(sec["secret"]) % 8))
+    step = int(_t.time()) // 30
+    assert s.post("/auth/mfa/enable", json={"code": "000000" if api.auth._totp(raw, step) != "000000" else "111111"}).status_code == 401
+    assert s.post("/auth/mfa/enable", json={"code": api.auth._totp(raw, step)}).status_code == 200
+    assert "enc" not in str(api.db.read("SELECT secret FROM mfa")) and sec["secret"] not in str(api.db.read("SELECT secret FROM mfa"))
+    n = TestClient(api.app, base_url="http://localhost", headers=H)
+    r = n.post("/auth/login", json={"username": "investigator", "password": PW})
+    assert r.status_code == 401 and r.json()["detail"] == "code required"
+    assert n.post("/auth/login", json={"username": "investigator", "password": PW, "code": api.auth._totp(raw, step)}).status_code == 401  # replay of a used code
+    assert n.post("/auth/login", json={"username": "investigator", "password": "wrong-wrong", "code": api.auth._totp(raw, step + 1)}).status_code == 401
+    assert n.post("/auth/login", json={"username": "investigator", "password": PW, "code": api.auth._totp(raw, step + 1)}).status_code == 200
+    assert n.get("/auth/me").json()["mfa"] is True
+    assert n.post("/auth/mfa/disable", json={"code": api.auth._totp(raw, step + 1)}).status_code == 401  # used
+    with api.db.tx() as t: t.run("UPDATE mfa SET last_step=? WHERE username=?", step - 5, "investigator")
+    assert n.post("/auth/mfa/disable", json={"code": api.auth._totp(raw, step)}).status_code == 200
+    assert not api.auth.mfa_enabled("investigator")
+    with api.db.tx() as t: t.run("DELETE FROM fails")
+
+
 def test_zz_archive_back_to_setup():  # last: changes the exam
     assert ADMIN.post("/admin/exam/archive", json={"confirm": "yes"}).status_code == 422
     assert ADMIN.post("/admin/exam/archive", json={"confirm": "ARCHIVE"}).json()["phase"] == "setup"
     assert c.get("/api/state").json()["phase"] == "setup" and c.get("/centre/1/token").status_code == 404
     assert INV.get("/audit").json()["valid"]
+

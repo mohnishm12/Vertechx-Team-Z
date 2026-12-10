@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from ghost import *
 from variants import apply_variant, combine_scores, decode_variant, mark_fit, normalise
@@ -27,6 +27,10 @@ auth.set_key(KEY)
 _aead = AESGCM(KEY)
 def _enc(b: bytes, ad: bytes): n = os.urandom(12); return n + _aead.encrypt(n, b, ad)
 def _dec(b: bytes, ad: bytes): return _aead.decrypt(b[:12], b[12:], ad)
+# transparency log key: stable for the deployment (derived from the state key) so anyone can pin its public half
+_logkey = Ed25519PrivateKey.from_private_bytes(hashlib.sha256(b"gp-log-signing|" + KEY).digest())
+LOG_PUB = _logkey.public_key().public_bytes_raw().hex()
+def _signed(message: str): return dict(log_pub=LOG_PUB, sig=_logkey.sign(message.encode()).hex(), message=message)
 
 db.init()
 if os.getenv("GP_ADMIN_PASSWORD"):
@@ -149,7 +153,8 @@ def _cookie(resp: Response, value: str, request: Request):
                     secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
 
 class Share(BaseModel): share_hex: str = Field(max_length=64)
-class Login(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200)
+class Login(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200); code: str = Field("", max_length=12)
+class Code(BaseModel): code: str = Field(max_length=12)
 class Pw(BaseModel): old: str = Field(max_length=200); new: str = Field(max_length=200)
 class Leak(BaseModel): items: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=200)
 class NewUser(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200)
@@ -184,6 +189,24 @@ def fairness():
     e = exam(); sc = irt_scores(e.bank, e.papers)
     return [dict(theta=t, min=float(sc[:, i].min()), max=float(sc[:, i].max())) for i, t in enumerate((-1, 0, 1))]
 
+@app.get("/api/checkpoint")
+def checkpoint():
+    """Signed tree head: exam, audit length and head hash, Merkle root, time. Anyone can verify and keep it to catch a rewrite later."""
+    e, eid = exam(False), db.get("exam_id")
+    last = db.read("SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1")  # one read: length and head always match
+    f = [eid or "-", last[0][0] if last else 0, last[0][1] if last else "0" * 64, e.root.hex() if e else "-", e.T if e else 0, now()]
+    d = dict(exam_id=eid, audit_len=f[1], audit_head=f[2], merkle_root=e.root.hex() if e else None, release_time=e.T if e else None, at=f[5])
+    return d | _signed("ghostpaper-checkpoint-v1\n" + "\n".join(map(str, f)))
+
+@app.get("/api/certificate")
+def certificate():
+    """The exam's signed birth certificate: what was sealed, when it opens, which key signs release codes, each share's hash."""
+    e = exam()
+    d = dict(exam_id=db.get("exam_id"), sealed_at=db.get("sealed_at"), release_time=e.T, centres=N_CENTRES, papers=len(e.papers),
+             questions=len(e.bank), merkle_root=e.root.hex(), token_pub=e.pub.public_bytes_raw().hex(),
+             share_hashes=[h.hex() for h in e.share_hashes], log_pub=LOG_PUB)
+    return d | _signed("ghostpaper-certificate-v1\n" + json.dumps(d, sort_keys=True, separators=(",", ":")))
+
 def _proof(e, c): return [dict(sibling=s.hex(), right=bool(r)) for s, r in proof(e.lv, c)]
 
 @app.get("/centre/{c}/proof")
@@ -216,7 +239,7 @@ def static(name: str):
 # ---------- auth ----------
 @app.post("/auth/login")
 def login(b: Login, request: Request, response: Response):
-    user, tok = auth.login(b.username, b.password, _ip(request))
+    user, tok = auth.login(b.username, b.password, _ip(request), b.code)
     _cookie(response, tok, request); return user
 
 @app.post("/auth/logout")
@@ -226,7 +249,18 @@ def logout(request: Request, response: Response):
     response.delete_cookie(auth.COOKIE, path="/"); return dict(ok=True)
 
 @app.get("/auth/me")
-def me(request: Request): return auth.need(request, temp_ok=True)
+def me(request: Request): u = auth.need(request, temp_ok=True); return u | dict(mfa=auth.mfa_enabled(u["username"]))
+
+@app.post("/auth/mfa/setup")
+def mfa_setup(request: Request): return auth.mfa_setup(auth.need(request)["username"])
+
+@app.post("/auth/mfa/enable")
+def mfa_enable(b: Code, request: Request):
+    u = auth.need(request)["username"]; auth.mfa_set(u, b.code, True); log.add({"e": "mfa_on", "u": u}); return dict(ok=True)
+
+@app.post("/auth/mfa/disable")
+def mfa_disable(b: Code, request: Request):
+    u = auth.need(request)["username"]; auth.mfa_set(u, b.code, False); log.add({"e": "mfa_off", "u": u}); return dict(ok=True)
 
 @app.post("/auth/password")
 def password(b: Pw, request: Request, response: Response):
@@ -261,7 +295,7 @@ def admin_delete_user(name: str, request: Request):
     _trustee_frozen(name)
     with db.tx() as t:
         if not t.one("SELECT 1 FROM users WHERE username=?", name): raise HTTPException(404, "no such user")
-        t.run("DELETE FROM users WHERE username=?", name); log.add({"e": "user_deleted", "u": name, "by": a["username"]}, t)
+        t.run("DELETE FROM users WHERE username=?", name); t.run("DELETE FROM mfa WHERE username=?", name); log.add({"e": "user_deleted", "u": name, "by": a["username"]}, t)
     return dict(ok=True)
 
 def _parse_bank(csv_text):
@@ -285,7 +319,7 @@ def admin_seal(b: Seal, request: Request):
         if t.one("SELECT 1 FROM meta WHERE k='exam_id'"): raise HTTPException(409, "an exam was sealed meanwhile")
         db.put("exam", blob, t)
         for i, s in enumerate(shares, 1): db.put(f"share{i}", _enc(s, b"pending%d" % i).hex(), t)
-        db.put("released", False, t); db.put("exam_id", eid, t)
+        db.put("released", False, t); db.put("exam_id", eid, t); db.put("sealed_at", now(), t)
         t.run("DELETE FROM meta WHERE k IN ('bank_pending', 'bank_info')")  # the bank now lives only inside the sealed exam
         log.add({"e": "sealed", "exam": eid, "release_at": b.release_at, "root": root, "by": a["username"]}, t)
     return dict(ok=True, phase="sealed", release_time=b.release_at)
@@ -298,7 +332,7 @@ def admin_archive(b: Confirm, request: Request):
         eid = t.one("SELECT v FROM meta WHERE k='exam_id'")
         if not eid: raise HTTPException(404, "no exam sealed yet")
         t.run("DELETE FROM approvals"); t.run("DELETE FROM opened")
-        t.run("DELETE FROM meta WHERE k IN ('exam', 'exam_id', 'released', 'share1', 'share2', 'share3', 'share4', 'share5')")
+        t.run("DELETE FROM meta WHERE k IN ('exam', 'exam_id', 'released', 'share1', 'share2', 'share3', 'share4', 'share5', 'sealed_at')")
         log.add({"e": "archived", "exam": json.loads(eid[0]), "by": a["username"]}, t)
     return dict(ok=True, phase="setup")
 

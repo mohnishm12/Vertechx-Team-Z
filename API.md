@@ -64,3 +64,25 @@ Accounts are created only by the admin, with a temporary password; the user must
 
 ## Static
 - `GET /` → the app. `GET /static/<file>` → fonts/images shipped with it (CSP allows `font-src 'self'`, `img-src 'self' data:`).
+
+## v4 additions (contract for the UI; backend in progress)
+
+### Public transparency (no sign-in)
+- `GET /api/checkpoint` → `{exam_id, audit_len, audit_head, merkle_root, release_time, at, log_pub, sig, message}`.
+  `message` is the exact UTF-8 text that was signed:
+  `ghostpaper-checkpoint-v1\n{exam_id or -}\n{audit_len}\n{audit_head}\n{merkle_root or -}\n{release_time or 0}\n{at}`.
+  `sig` = Ed25519 signature (hex, 64 bytes) over `message`, by the server's log key; `log_pub` = that public key (hex, 32 bytes).
+  The log key is stable for the deployment (derived from the state key), so anyone can pin it.
+  The browser verifies with WebCrypto `crypto.subtle.importKey("raw", pub, {name:"Ed25519"}, false, ["verify"])` then `verify("Ed25519", ...)`.
+- `GET /api/certificate` → the signed exam certificate (404 before an exam is sealed):
+  `{exam_id, sealed_at, release_time, centres, papers, questions, merkle_root, token_pub, share_hashes: [5 hex], log_pub, sig, message}`.
+  `message` = `ghostpaper-certificate-v1\n` + the JSON of every other field except `sig` and `message`, keys sorted, no spaces (`json.dumps(sort_keys=True, separators=(",",":"))`). Same Ed25519 log key.
+  `token_pub` is the key that signs the SMS release token; `share_hashes` are SHA-256 of each trustee share, so a trustee can check their share offline.
+
+### Two-step sign-in (TOTP, RFC 6238: SHA-1, 6 digits, 30 s; works with Google Authenticator, Authy, 1Password, Microsoft Authenticator)
+- `GET /auth/me` now also returns `mfa: true|false`.
+- `POST /auth/mfa/setup` (signed in, password already changed) → `{secret, otpauth_uri}`. `secret` is base32. Not active until enabled.
+- `POST /auth/mfa/enable {code}` → `{ok}`; 401 on a wrong code.
+- `POST /auth/mfa/disable {code}` → `{ok}`; needs a current code.
+- `POST /auth/login {username, password, code?}`: if the account has two-step sign-in and the password is right but `code` is missing → 401 `{"detail": "code required"}`; wrong code → 401 `{"detail": "wrong code"}`. Wrong codes count toward lockout. A code can't be used twice.
+- When the admin resets an account (POST /admin/users), its two-step sign-in is switched off with it.
