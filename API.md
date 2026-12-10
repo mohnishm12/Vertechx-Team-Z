@@ -1,59 +1,64 @@
-# Ghost Paper API (v2: logins and roles)
+# Ghost Paper API (v3)
 
-All JSON. Same origin only. Every state-changing request (POST) must send header `X-GP: 1` (CSRF guard) and, where marked, a valid session cookie.
-Session = HttpOnly, Secure (on https), SameSite=Strict cookie `gp_session`, 8 h. Errors: `{"detail": "..."}` with 400/401/403/404/409/413/422/429.
+All JSON. Same origin only. Every POST must send header `X-GP: 1` (CSRF guard). Session = HttpOnly, Secure (on https), SameSite=Strict cookie `gp_session`, 8 h.
+Errors: `{"detail": "..."}` with 400/401/403/404/409/413/422/429. Times are Unix seconds (real clock; no simulated clock).
 
-## Roles
+## Lifecycle (`phase`)
+1. `setup`: no exam yet. Admin signs in (first password comes from the operator), creates accounts, then seals an exam with a release time.
+2. `sealed`: 500 encrypted papers exist. Each trustee claims their key share **once**. Registrar hands centre credentials over offline. Centres can download and verify their bundle.
+3. `released`: after the release time, 3 of 5 trustees approve with their share; the third approval releases. Centres fetch the 105-byte release code and unlock in the browser.
+Admin can archive the exam and go back to `setup` (audit log keeps going).
 
-| Role | Username | Can |
-|---|---|---|
-| `admin` (exam controller) | `admin` | see everything public, list users, demo: set clock, reset demo |
-| `trustee` | `trustee1` .. `trustee5` | approve release with own share (index comes from the login) |
-| `registrar` | `registrar` | look up a centre's pre-registered credential (to hand to that centre) |
-| `centre` | `centre-0` .. `centre-499` | own bundle, proof, token; unlocks the paper **in the browser** |
-| `investigator` | `investigator` | leak search, audit log, demo leak generator |
+## Accounts and roles
+Usernames are fixed by role: `admin`, `registrar`, `investigator`, `trustee1`..`trustee5`, `centre-0`..`centre-499`.
+Accounts are created only by the admin, with a temporary password; the user must change it at first sign-in (until then every call except `/auth/me`, `/auth/password`, `/auth/logout` answers 403 `change your temporary password first`).
 
 ## Public (no login)
-- `GET /api/state` → `{centres, papers, questions, merkle_root, release_time, clock, approvals:[1,3], released, audit_len, audit_head, pubkey_hex, demo, claude}`
+- `GET /api/state` → `{phase, centres, papers, questions, merkle_root|null, release_time|null, now, approvals:[1,3], released, audit_len, audit_head, pubkey_hex|null, claude}`
+- `GET /flow` → `{phase, bank, setters, papers, sealed, offline, shares_claimed, approvals, released, opened, leaks_traced}` (counters for the "how it moves" view)
 - `GET /centres` → `[{id, offline}]` (500)
-- `GET /fairness` → `[{theta, min, max}]`
-- `GET /centre/{c}/proof` → `{centre, bundle_hash, root, proof:[{sibling, right}]}`
-- `GET /centre/{c}/bundle` → `{centre, sealed_hex, pubkey_hex, proof}` (public by design: useless without token + credential)
-- `GET /centre/{c}/token` → 403 until released, then `{centre, token_hex, bytes, sms}` (public by design, like an SMS)
-- `GET /flow` → live pipeline counters for the animation: `{bank, papers, sealed, downloaded_hint, approvals, released, opened, leaks_traced}`
+- `GET /fairness` → `[{theta, min, max}]` (404 in setup)
+- `GET /centre/{c}/proof` · `GET /centre/{c}/bundle` · `GET /centre/{c}/token` (404 in setup; token 403 until released). Shapes as before:
+  - proof `{centre, bundle_hash, root, proof:[{sibling, right}]}`
+  - bundle `{centre, sealed_hex, pubkey_hex, proof}`
+  - token `{centre, token_hex, bytes, sms}`
 
 ## Auth
-- `POST /auth/login {username, password}` → sets cookie, `{username, role, centre, must_change}`. 10 failures per username per 15 min → 429.
-- `POST /auth/logout` → clears cookie.
-- `GET /auth/me` → `{username, role, centre}` or 401.
-- `POST /auth/password {old, new}` (login) → new must be 10+ chars.
-- `GET /auth/demo-accounts` → demo only: `[{username, role, password}]` (a few: admin, trustee1-5, registrar, investigator, centre-7, centre-42). 404 when not demo.
+- `POST /auth/login {username, password}` → sets cookie, `{username, role, centre, must_change}`. 10 failures per username per address per 15 min → 429.
+- `POST /auth/logout` → clears cookie and ends every session of that user.
+- `GET /auth/me` → `{username, role, centre, must_change}` or 401.
+- `POST /auth/password {old, new}` → new must be 10+ chars and different; returns a fresh cookie.
 
-## Trustee (login: trustee)
-- `POST /trustee/approve {share_hex}` → `{approvals}`. 403 before release time. 401 wrong share. Third valid approval releases automatically.
-- `GET /trustee/demo-share` → demo only: `{share_hex}` for this trustee (real trustees keep it offline and paste it).
+## Admin
+- `GET /admin/users` → `[{username, role, centre, last_login, must_change}]`
+- `POST /admin/users {username, password}` → create, or reset an existing user's password (temporary, must change). Not for `admin` itself.
+- `POST /admin/users/{username}/delete` → remove an account (not `admin`).
+- `POST /admin/exam {release_at, bank_csv}` → seal a new exam (only in `setup`; release_at in the future). `bank_csv` required: header `topic,setter,difficulty,text`, 3000 rows. Takes ~10 s. Body up to 2 MB. Trustee accounts cannot be reset or deleted while an exam is sealed (409).
+- `POST /admin/exam/archive {confirm: "ARCHIVE"}` → back to `setup`.
+- `GET /audit?offset=-1` (also investigator) → `{valid, head, total, offset, milestones, entries:[{event, hash}]}`
 
-## Registrar (login: registrar)
+## Trustee
+- `GET /trustee/me` → `{trustee, claimed, approved}`
+- `POST /trustee/claim` → `{share_hex}` **once**; the server deletes its copy. Second call → 410 `already claimed`.
+- `POST /trustee/approve {share_hex}` → `{approvals}`. 403 before release time, 401 wrong share. Third valid approval releases.
+
+## Registrar
 - `GET /registrar/credential/{c}` → `{centre, cred_hex}` (audit-logged).
 
-## Centre (login: centre-N)
-- `GET /centre/me` → `{centre, offline, released}`
-- `GET /centre/me/credential` → demo only: `{cred_hex}` (in real use the registrar hands it over on paper).
-- Unlock happens in the browser (WebCrypto), the credential never leaves the device. Algorithm, all byte-exact:
-  1. token = 105 bytes: `body = token[0:41]`, `sig = token[41:105]`. Verify Ed25519 `sig` over `body` with `pubkey_hex` (raw 32-byte key, WebCrypto `importKey('raw', ..., {name:'Ed25519'})`).
-  2. body = `ver(1) | centre(2, big-endian) | paper(2, BE) | T(4, BE) | masked_key(32)`. Require ver==1, centre == mine, now >= T (use `/api/state.clock`).
+## Centre
+- `GET /centre/me` → `{centre, offline, released, opened}`
+- `POST /centre/me/opened` → body `{}`; records the open (403 before release).
+- Unlock in the browser (the credential never leaves the device):
+  1. token = 105 bytes: `body = token[0:41]`, `sig = token[41:105]`. Verify Ed25519 `sig` over `body` with `pubkey_hex`.
+  2. body = `ver(1) | centre(2, BE) | paper(2, BE) | T(4, BE) | masked_key(32)`. Require ver==1, centre == mine, `now >= T` (T from the token, `now` from `/api/state`).
   3. mask = HKDF-SHA256(ikm = credential 32 bytes, salt = 32 zero bytes, info = ASCII "mask", length 32).
   4. key = masked_key XOR mask.
-  5. sealed = bytes of `sealed_hex`: `nonce = sealed[0:12]`, `ct = sealed[12:]`; AES-GCM decrypt with key, iv = nonce, additionalData = `centre(2,BE) | paper(2,BE)` (paper == centre).
+  5. sealed: `nonce = sealed[0:12]`, `ct = sealed[12:]`; AES-GCM decrypt, additionalData = `centre(2,BE) | paper(2,BE)`.
   6. plaintext = UTF-8 JSON array of 90 question strings.
-- `POST /centre/me/opened` → tells the server the centre opened its paper (audit log only). Body `{}`.
 
-## Investigator (login: investigator)
-- `POST /leak {items:[str]}` → `{matched_ids, fabricated, top:[{centre, posterior}], ambiguous, cover, entropy_bits, confidence, claude, rescued_by_claude}`
-- `GET /audit?offset=-1` → `{valid, head, total, offset, milestones, entries:[{event, hash}]}`
-- `GET /demo/leak/{one|partial|mixed}` → demo only: `{truth, items}`
+## Investigator
+- `POST /leak {items:[str]}` → `{matched_ids, fabricated, top:[{centre, posterior}], ambiguous, cover, entropy_bits, confidence, claude, rescued_by_claude}` (404 in setup)
+- `GET /audit` (see admin)
 
-## Admin (login: admin)
-- `GET /admin/users` → `[{username, role, centre, last_login}]`
-- `POST /clock {now}` → demo only.
-- `POST /demo/reset` → demo only: clears approvals, release, opens; clock back to 0.
+## Static
+- `GET /` → the app. `GET /static/<file>` → fonts/images shipped with it (CSP allows `font-src 'self'`, `img-src 'self' data:`).

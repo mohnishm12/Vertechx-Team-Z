@@ -12,3 +12,4 @@ manage.py
 *.md
 __pycache__
 .pytest_cache
+samples

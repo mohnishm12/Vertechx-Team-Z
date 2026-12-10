@@ -1,6 +1,7 @@
 """Accounts for a real deployment (uses the same DATABASE_URL / GP_DB as the server).
     python manage.py adduser trustee1        (asks for the password; the user must change it at first login)
     python manage.py users
+    python manage.py samplebank > bank.csv   (a synthetic 3,000-question bank for trial runs)
 Account names: admin, registrar, investigator, trustee1..trustee5, centre-0..centre-499."""
 import getpass, sys
 import auth, db
@@ -10,6 +11,11 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "adduser":
         pw = getpass.getpass(f"password for {sys.argv[2]} (10+ chars): ")
         auth.add_user(sys.argv[2].lower(), pw, must_change=True); print("ok")
+    elif sys.argv[1:] == ["samplebank"]:
+        import csv, secrets
+        from ghost import make_bank
+        w = csv.writer(sys.stdout, lineterminator="\n"); w.writerow(["topic", "setter", "difficulty", "text"])
+        for q in make_bank(secrets.randbits(128)): w.writerow([f"T{q['topic']}", f"S{q['setter']}", q["diff"], q["text"]])
     elif sys.argv[1:] == ["users"]:
         for row in db.read("SELECT username, role, centre, last_login FROM users ORDER BY role, username"): print(*row)
     else: sys.exit(__doc__)

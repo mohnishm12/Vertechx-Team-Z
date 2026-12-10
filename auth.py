@@ -37,9 +37,9 @@ def role_of(username):
 def add_user(username, pw, must_change=False, t=None):
     role, centre = role_of(username)
     if len(pw) < 10: raise ValueError("password must be 10+ characters")
-    sql = ("INSERT INTO users (username, role, centre, pw, must_change) VALUES (?, ?, ?, ?, ?) "
+    sql = ("INSERT INTO users (username, role, centre, pw, must_change, ver) VALUES (?, ?, ?, ?, ?, ?) "
            "ON CONFLICT (username) DO UPDATE SET pw = excluded.pw, must_change = excluded.must_change, ver = users.ver + 1")
-    args = (username, role, centre, hash_pw(pw), int(must_change))
+    args = (username, role, centre, hash_pw(pw), int(must_change), int(time.time()))  # time-based: a re-created user never revives old cookies
     if t: t.run(sql, *args)
     else:
         with db.tx() as tt: tt.run(sql, *args)
@@ -56,6 +56,8 @@ def login(username, pw, ip="?"):
     with db.tx() as t:
         t.run("DELETE FROM fails WHERE at < ?", now - WINDOW)
         if t.one("SELECT COUNT(*) FROM fails WHERE username=?", key)[0] >= MAX_FAILS:
+            raise HTTPException(429, "too many failed logins, try again in 15 minutes")
+        if t.one("SELECT COUNT(*) FROM fails WHERE username LIKE ?", username + "|%")[0] >= 5 * MAX_FAILS:  # spraying from many addresses
             raise HTTPException(429, "too many failed logins, try again in 15 minutes")
         row = t.one("SELECT username, role, centre, pw, ver, must_change FROM users WHERE username=?", username)
     if not check_pw(pw or "", row[3] if row else _dummy()) or not row:

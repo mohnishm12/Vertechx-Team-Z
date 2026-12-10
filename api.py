@@ -1,16 +1,14 @@
-"""Ghost Paper API: logins per person, shared state in a database, so it runs on one laptop or many serverless instances.
+"""Ghost Paper API (production). Contract: API.md. State lives in the database so any number of instances agree.
 
 Settings (env):
-  GP_STATE_KEY   64 hex. Encrypts the exam and shares at rest, signs sessions. Required except in a local demo.
-  DATABASE_URL   Postgres (e.g. Neon on Vercel). Without it: SQLite at GP_DB (default in-memory).
-  GP_DEMO=1      Simulated clock, demo logins, demo helpers. Never use for a real exam.
-  Production first boot also needs GP_RELEASE_AT (epoch seconds) and GP_PUBKEYS (json of holder public keys) and
-  GP_OUTBOX (folder for the locked hand-out files); accounts are created with `python manage.py`.
-  Optional: GP_BANK=questions.csv, GP_HOSTS=host1,host2, ANTHROPIC_API_KEY (Claude leak cleanup).
+  GP_STATE_KEY       64 hex, required. Encrypts the exam and key shares at rest, signs sessions.
+  GP_ADMIN_PASSWORD  first boot only: creates `admin` with this temporary password (must change at first sign-in).
+  DATABASE_URL       Postgres (e.g. Neon on Vercel). Without it: SQLite at GP_DB (default in-memory).
+  Optional: GP_HOSTS=host1,*.example.com, ANTHROPIC_API_KEY (Claude cleanup of messy leak lines).
 """
-import base64, collections, re, hashlib, hmac, json, math, os, random, secrets, time, zlib
+import base64, collections, hashlib, hmac, json, math, os, random, re, secrets, tempfile, time, zlib
 from typing import Annotated
-from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
@@ -18,85 +16,64 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from ghost import *
 from variants import apply_variant, combine_scores, decode_variant, mark_fit, normalise
-import auth, db, llm, store
+import auth, db, llm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEMO = os.getenv("GP_DEMO", "").strip() == "1"  # strip: cmd's `set X=1 && ...` keeps the trailing space
-DEMO_PASSWORD = "ghost-demo-2026"
-def _env(name):
-    if not os.getenv(name): raise SystemExit(f"production needs {name} (or set GP_DEMO=1 for the laptop demo)")
-    return os.environ[name]
-
-try: KEY = bytes.fromhex(os.getenv("GP_STATE_KEY") or (os.urandom(32).hex() if DEMO else _env("GP_STATE_KEY")))
+STATIC = os.path.join(HERE, "static")
+try: KEY = bytes.fromhex(os.getenv("GP_STATE_KEY", ""))
 except ValueError: KEY = b""
-if len(KEY) != 32: raise SystemExit("GP_STATE_KEY must be 64 hex characters")
+if len(KEY) != 32: raise SystemExit("GP_STATE_KEY must be set to 64 hex characters")
 auth.set_key(KEY)
 _aead = AESGCM(KEY)
 def _enc(b: bytes, ad: bytes): n = os.urandom(12); return n + _aead.encrypt(n, b, ad)
 def _dec(b: bytes, ad: bytes): return _aead.decrypt(b[:12], b[12:], ad)
 
-def ceremony():
-    """First boot: build and seal everything, lock each secret to its holder, then forget the master and shares."""
-    release_at = 1000 if DEMO else int(_env("GP_RELEASE_AT"))
-    pubs = None
-    if not DEMO:
-        with open(_env("GP_PUBKEYS")) as f: pubs = json.load(f)
-        if sorted(pubs) != sorted(store.HOLDERS): raise SystemExit(f"GP_PUBKEYS needs exactly: {store.HOLDERS}")
+db.init()
+if os.getenv("GP_ADMIN_PASSWORD"):
+    with db.tx() as _t:  # check and create under the writer lock: two cold starts can't overwrite a changed password
+        if not _t.one("SELECT 1 FROM users WHERE username='admin'"): auth.add_user("admin", os.environ["GP_ADMIN_PASSWORD"], must_change=True, t=_t)
+offline = set(random.Random(5).sample(range(N_CENTRES), N_CENTRES // 5))  # 20%, deterministic
+
+def now(): return int(time.time())
+
+# ---------- the exam: sealed once by the admin, loaded lazily by every instance ----------
+def ceremony(release_at, bank):
+    """Build and seal everything. The master key is never stored; trustee shares wait (encrypted) to be claimed once."""
     rng = secrets.SystemRandom()  # seeds must not be guessable from the source
-    bank = load_bank(os.environ["GP_BANK"]) if os.getenv("GP_BANK") else make_bank(rng.getrandbits(128))
     papers = make_papers(bank, rng.getrandbits(128)); texts = [q["text"] for q in bank]
     master = secrets.randbelow(P)
     shares = [y.to_bytes(32, "big") for _, y in shamir_split(master)]
-    creds = [os.urandom(32) for _ in range(N_CENTRES)]
     vsecret = os.urandom(32)  # keys the per-centre invisible question marks
+    creds = [os.urandom(32) for _ in range(N_CENTRES)]
     sealed = [seal(master, c, c, [apply_variant(texts[i], c, vsecret) for i in papers[c]]) for c in range(N_CENTRES)]
-    investigator = secrets.token_hex(24)
-    state = dict(T=release_at, bank=bank, papers=papers, sealed=[base64.b64encode(s).decode() for s in sealed], vsecret=vsecret.hex(),
-                 creds=[k.hex() for k in creds], pub=signer_pub(master).public_bytes_raw().hex(),
-                 share_hashes=[hashlib.sha256(s).hexdigest() for s in shares], investigator=investigator)
-    if DEMO: state["wallet"] = [s.hex() for s in shares]  # demo only: trustees can fetch their own share after login
-    else:
-        handout = {f"trustee{i + 1}": s.hex() for i, s in enumerate(shares)}
-        handout["registrar"] = json.dumps(state["creds"]); handout["investigator"] = investigator
-        out = _env("GP_OUTBOX"); os.makedirs(out, exist_ok=True)
-        for who, body in handout.items():
-            with open(os.path.join(out, who + ".sealed"), "wb") as f: f.write(store.lock_to(pubs[who], body.encode()))
-    return state
+    exam = dict(T=release_at, bank=bank, papers=papers, sealed=[base64.b64encode(s).decode() for s in sealed], vsecret=vsecret.hex(),
+                creds=[k.hex() for k in creds], pub=signer_pub(master).public_bytes_raw().hex(),
+                share_hashes=[hashlib.sha256(s).hexdigest() for s in shares])
+    return exam, shares
 
-def _load_exam():
-    """Every instance must serve the SAME exam: the first one to finish the ceremony wins, the rest load its copy."""
-    db.init()
-    stored = db.read("SELECT v FROM meta WHERE k='exam'")
-    if not stored:
-        blob = base64.b64encode(_enc(zlib.compress(json.dumps(ceremony()).encode(), 6), b"exam")).decode()
-        stored = [(db.put_once("exam", blob),)]
-    return json.loads(zlib.decompress(_dec(base64.b64decode(stored[0][0]), b"exam")))
+class Exam:
+    def __init__(self, s):
+        self.T, self.bank, self.papers = s["T"], s["bank"], s["papers"]; self.texts = [q["text"] for q in self.bank]
+        self.sealed = [base64.b64decode(x) for x in s["sealed"]]
+        self.creds = [bytes.fromhex(x) for x in s["creds"]]
+        self.vsecret = bytes.fromhex(s["vsecret"])
+        self.pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(s["pub"]))
+        self.share_hashes = [bytes.fromhex(x) for x in s["share_hashes"]]
+        self.leaves = [paper_hash(c, b) for c, b in enumerate(self.sealed)]; self.lv = merkle(self.leaves); self.root = self.lv[-1][0]
+        self.M = incidence(self.papers)
 
-_s = _load_exam()
-T = _s["T"]
-bank, papers = _s["bank"], _s["papers"]; texts = [q["text"] for q in bank]
-sealed = [base64.b64decode(x) for x in _s["sealed"]]
-creds = [bytes.fromhex(x) for x in _s["creds"]]
-_vsecret, _investigator = bytes.fromhex(_s["vsecret"]), _s["investigator"]
-_pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(_s["pub"]))
-share_hashes = [bytes.fromhex(x) for x in _s["share_hashes"]]
-_wallet = _s.get("wallet")
-del _s
-leaves = [paper_hash(c, b) for c, b in enumerate(sealed)]; lv = merkle(leaves); root = lv[-1][0]  # commits to the sealed bytes
-M = incidence(papers)
-offline = set(random.Random(5).sample(range(N_CENTRES), N_CENTRES // 5))  # 20%, deterministic
+_cache = {"id": None, "exam": None}
+def exam(required=True):
+    """The current exam, reloaded when another instance seals or archives one. None (or 404) while in setup."""
+    eid = db.get("exam_id")
+    if eid != _cache["id"]:
+        blob = db.get("exam") if eid else None
+        _cache.update(id=eid, exam=Exam(json.loads(zlib.decompress(_dec(base64.b64decode(blob), b"exam:" + eid.encode())))) if blob else None)
+    if required and not _cache["exam"]: raise HTTPException(404, "no exam sealed yet")
+    return _cache["exam"]
 
-def _seed_demo_users():
-    if not DEMO: return
-    with db.tx() as t:
-        have = {r[0] for r in t.all("SELECT username FROM users")}
-        for u in DEMO_USERS:
-            if u not in have: auth.add_user(u, DEMO_PASSWORD, t=t)
-DEMO_USERS = ["admin"] + [f"trustee{i}" for i in range(1, 6)] + ["registrar", "investigator", "centre-7", "centre-42"]
-_seed_demo_users()
-
-# ---------- shared runtime state (all in the DB, so every instance agrees) ----------
-def now(): return db.get("clock", 0) if DEMO else int(time.time())
+def released(): return bool(db.get("released", False))
+def phase(): return "setup" if not exam(False) else "released" if released() else "sealed"
 
 class DBLog:
     """Same hash chain as ghost.AuditLog, stored in the DB. Appends are serialised by the DB transaction."""
@@ -127,9 +104,9 @@ def approvals():
     return {i: _dec(bytes.fromhex(s), b"share%d" % i) for i, s in db.read("SELECT trustee, share FROM approvals ORDER BY trustee")}
 
 def master():
-    """Rebuilt from 3 stored shares on demand; nothing secret is kept in memory between requests."""
+    """Rebuilt from 3 approved shares on demand; nothing secret is kept in memory between requests."""
     a = approvals()
-    if not db.get("released", False) or len(a) < 3: return None
+    if not released() or len(a) < 3: return None
     return shamir_join([(i, int.from_bytes(a[i], "big")) for i in sorted(a)[:3]])
 
 # ---------- app, limits, headers ----------
@@ -143,112 +120,108 @@ def _ip(request):  # x-real-ip is only trusted behind Vercel's proxy
 @app.middleware("http")
 async def limits(request: Request, call_next):
     if request.method == "POST":
-        n = request.headers.get("content-length", "")
-        if not n.isdigit() or int(n) > 200_000: return JSONResponse({"detail": "body too large"}, 413)
-        if request.headers.get("x-gp") != "1" and not request.headers.get("x-investigator-key"):
-            return JSONResponse({"detail": "missing X-GP header"}, 403)  # CSRF guard: forms and other sites can't set it
-    if not (request.method == "GET" and re.fullmatch(r"/centre/\d+/(proof|bundle)", request.url.path)):  # 500 centres may share one NAT address
-        # per-instance window; on Vercel add a Firewall rate-limit rule in front for a global limit
-        ip = _ip(request)
-        q, t = _hits[ip], time.monotonic()
+        n, cap = request.headers.get("content-length", ""), 2_000_000 if request.url.path == "/admin/exam" else 200_000
+        if not n.isdigit() or int(n) > cap: return JSONResponse({"detail": "body too large"}, 413)
+        if request.headers.get("x-gp") != "1": return JSONResponse({"detail": "missing X-GP header"}, 403)  # CSRF guard
+    if not (request.method == "GET" and re.fullmatch(r"/(centre/\d+/(proof|bundle)|static/.*)", request.url.path)):
+        # per-instance window (500 centres may share one NAT address, so downloads are exempt); add a Vercel Firewall rule for a global limit
+        q, t = _hits[_ip(request)], time.monotonic()
         while q and t - q[0] > 60: q.popleft()
         if len(q) >= 300: return JSONResponse({"detail": "slow down"}, 429)
         q.append(t)
     resp = await call_next(request)
     h = resp.headers
     h["X-Frame-Options"] = "DENY"; h["X-Content-Type-Options"] = "nosniff"; h["Referrer-Policy"] = "no-referrer"
-    h["Cache-Control"] = "no-store"; h["Cross-Origin-Opener-Policy"] = "same-origin"; h["Cross-Origin-Resource-Policy"] = "same-origin"
+    h["Cross-Origin-Opener-Policy"] = "same-origin"; h["Cross-Origin-Resource-Policy"] = "same-origin"
+    h["Cache-Control"] = "public, max-age=86400" if request.url.path.startswith("/static/") else "no-store"
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     h["Strict-Transport-Security"] = "max-age=31536000"
     # inline is needed by the one-file UI; nothing may load from or talk to any other origin
     h["Content-Security-Policy"] = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-                                    "img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                                    "font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     return resp
 
 def _centre(c):
     if not 0 <= c < N_CENTRES: raise HTTPException(404, "no such centre")
 
-def _demo():
-    if not DEMO: raise HTTPException(404, "demo control disabled")
-
-def _investigator_ok(request: Request, key: str):
-    if key and hmac.compare_digest(key.encode(), _investigator.encode()): return
-    auth.need(request, "investigator")
-
 def _cookie(resp: Response, value: str, request: Request):
     resp.set_cookie(auth.COOKIE, value, max_age=auth.TTL, httponly=True, samesite="strict", path="/",
                     secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
 
-class Clock(BaseModel): now: int = Field(ge=0, le=2**32 - 1)
 class Share(BaseModel): share_hex: str = Field(max_length=64)
 class Login(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200)
 class Pw(BaseModel): old: str = Field(max_length=200); new: str = Field(max_length=200)
 class Leak(BaseModel): items: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=200)
+class NewUser(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200)
+class Seal(BaseModel): release_at: int = Field(ge=0, le=2**32 - 1); bank_csv: str = Field("", max_length=1_900_000)
+class Confirm(BaseModel): confirm: str = Field(max_length=16)
 
 # ---------- public ----------
 @app.get("/api/state")
 @app.get("/state")
 def state():
-    a = sorted(approvals())
-    return dict(centres=N_CENTRES, papers=len(papers), questions=len(bank), merkle_root=root.hex(), release_time=T,
-                clock=now(), approvals=a, released=bool(db.get("released", False)), audit_len=log.count(), audit_head=log.h.hex(),
-                pubkey_hex=_pub.public_bytes_raw().hex(), demo=DEMO, claude=llm.enabled())
+    e = exam(False)
+    return dict(phase=phase(), centres=N_CENTRES, papers=N_CENTRES, questions=len(e.bank) if e else 0,
+                merkle_root=e.root.hex() if e else None, release_time=e.T if e else None, now=now(),
+                approvals=sorted(approvals()), released=released(), audit_len=log.count(), audit_head=log.h.hex(),
+                pubkey_hex=e.pub.public_bytes_raw().hex() if e else None, claude=llm.enabled())
 
 @app.get("/flow")
 def flow():
-    opened = db.read("SELECT COUNT(*) FROM opened")[0][0]
-    leaks = db.read("SELECT COUNT(*) FROM audit WHERE event LIKE ?", '%"leak"%')[0][0]
-    return dict(bank=len(bank), setters=len({q["setter"] for q in bank}), papers=len(papers), sealed=len(sealed),
-                offline=len(offline), approvals=len(approvals()), released=bool(db.get("released", False)), opened=opened, leaks_traced=leaks)
+    e = exam(False)
+    return dict(phase=phase(), bank=len(e.bank) if e else 0, setters=len({q["setter"] for q in e.bank}) if e else 0,
+                papers=len(e.papers) if e else 0, sealed=len(e.sealed) if e else 0, offline=len(offline),
+                shares_claimed=5 - db.read("SELECT COUNT(*) FROM meta WHERE k LIKE ?", "share_")[0][0] if e else 0,
+                approvals=len(approvals()), released=released(), opened=db.read("SELECT COUNT(*) FROM opened")[0][0],
+                leaks_traced=db.read("SELECT COUNT(*) FROM audit WHERE event LIKE ?", '%"leak"%')[0][0])
 
 @app.get("/centres")
 def centres(): return [dict(id=c, offline=c in offline) for c in range(N_CENTRES)]
 
 @app.get("/fairness")
 def fairness():
-    sc = irt_scores(bank, papers)
+    e = exam(); sc = irt_scores(e.bank, e.papers)
     return [dict(theta=t, min=float(sc[:, i].min()), max=float(sc[:, i].max())) for i, t in enumerate((-1, 0, 1))]
+
+def _proof(e, c): return [dict(sibling=s.hex(), right=bool(r)) for s, r in proof(e.lv, c)]
 
 @app.get("/centre/{c}/proof")
 def centre_proof(c: int):
-    _centre(c)
-    return dict(centre=c, bundle_hash=leaves[c].hex(), root=root.hex(), proof=[dict(sibling=s.hex(), right=bool(r)) for s, r in proof(lv, c)])
+    _centre(c); e = exam()
+    return dict(centre=c, bundle_hash=e.leaves[c].hex(), root=e.root.hex(), proof=_proof(e, c))
 
 @app.get("/centre/{c}/bundle")
 def centre_bundle(c: int):
-    """What a centre downloads days ahead: useless without the release token AND its own credential."""
-    _centre(c)
-    return dict(centre=c, sealed_hex=sealed[c].hex(), pubkey_hex=_pub.public_bytes_raw().hex(),
-                proof=[dict(sibling=s.hex(), right=bool(r)) for s, r in proof(lv, c)])
+    """What a centre downloads days ahead: useless without the release code AND its own credential."""
+    _centre(c); e = exam()
+    return dict(centre=c, sealed_hex=e.sealed[c].hex(), pubkey_hex=e.pub.public_bytes_raw().hex(), proof=_proof(e, c))
 
 @app.get("/centre/{c}/token")
 def centre_token(c: int):
-    _centre(c)
-    m = master()
+    _centre(c); e = exam(); m = master()
     if m is None: raise HTTPException(403, "not released")
-    tok = release_token(m, c, c, T, creds[c])  # public by design (SMS): key inside is masked per centre
+    tok = release_token(m, c, c, e.T, e.creds[c])  # public by design (SMS): the key inside is masked per centre
     return dict(centre=c, token_hex=tok.hex(), bytes=len(tok), sms=base64.b64encode(tok).decode())
 
 @app.get("/")
 def ui(): return FileResponse(os.path.join(HERE, "ui.html"))
 
+@app.get("/static/{name:path}")
+def static(name: str):
+    p = os.path.realpath(os.path.join(STATIC, name))
+    if not p.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(p): raise HTTPException(404, "not found")
+    return FileResponse(p)
+
 # ---------- auth ----------
 @app.post("/auth/login")
 def login(b: Login, request: Request, response: Response):
-    if DEMO:  # demo: any centre-N account exists on first use, with the demo password
-        try:
-            role, _ = auth.role_of(b.username.strip().lower())
-            if role == "centre" and not db.read("SELECT 1 FROM users WHERE username=?", b.username.strip().lower()):
-                auth.add_user(b.username.strip().lower(), DEMO_PASSWORD)
-        except ValueError: pass
     user, tok = auth.login(b.username, b.password, _ip(request))
-    _cookie(response, tok, request)
-    return user
+    _cookie(response, tok, request); return user
 
 @app.post("/auth/logout")
 def logout(request: Request, response: Response):
     u = auth.current(request)
-    if u and not DEMO: auth.bump(u["username"])  # kills stolen copies; demo accounts are shared so skip there
+    if u: auth.bump(u["username"])  # kills every copy of the session, stolen ones included
     response.delete_cookie(auth.COOKIE, path="/"); return dict(ok=True)
 
 @app.get("/auth/me")
@@ -257,62 +230,122 @@ def me(request: Request): return auth.need(request, temp_ok=True)
 @app.post("/auth/password")
 def password(b: Pw, request: Request, response: Response):
     u = auth.need(request, temp_ok=True)
-    if DEMO: raise HTTPException(403, "demo accounts keep the demo password")  # shared by every visitor
     _cookie(response, auth.change_password(u["username"], b.old, b.new), request); return dict(ok=True)
 
-@app.get("/auth/demo-accounts")
-def demo_accounts():
-    _demo()
-    return [dict(username=u, role=auth.role_of(u)[0], password=DEMO_PASSWORD) for u in DEMO_USERS]
+# ---------- admin ----------
+@app.get("/admin/users")
+def admin_users(request: Request):
+    auth.need(request, "admin")
+    return [dict(username=u, role=r, centre=c, last_login=l, must_change=bool(m)) for u, r, c, l, m in
+            db.read("SELECT username, role, centre, last_login, must_change FROM users ORDER BY role, username")]
+
+@app.post("/admin/users")
+def admin_add_user(b: NewUser, request: Request):
+    a = auth.need(request, "admin"); name = b.username.strip().lower()
+    if name == "admin": raise HTTPException(403, "change your own password from your account")
+    _trustee_frozen(name)
+    try: auth.add_user(name, b.password, must_change=True)
+    except ValueError as err: raise HTTPException(422, str(err))
+    log.add({"e": "user_set", "u": name, "by": a["username"]}); return dict(ok=True, username=name)
+
+def _trustee_frozen(name):
+    """While an exam is sealed nobody, admin included, may reset or replace a trustee: that would hand over their key share."""
+    if name.startswith("trustee") and db.read("SELECT 1 FROM users WHERE username=?", name) and exam(False):
+        raise HTTPException(409, "trustee accounts are locked while an exam is sealed; archive the exam first")
+
+@app.post("/admin/users/{name}/delete")
+def admin_delete_user(name: str, request: Request):
+    a = auth.need(request, "admin")
+    if name == "admin": raise HTTPException(403, "the admin account can't be deleted")
+    _trustee_frozen(name)
+    with db.tx() as t:
+        if not t.one("SELECT 1 FROM users WHERE username=?", name): raise HTTPException(404, "no such user")
+        t.run("DELETE FROM users WHERE username=?", name); log.add({"e": "user_deleted", "u": name, "by": a["username"]}, t)
+    return dict(ok=True)
+
+@app.post("/admin/exam")
+def admin_seal(b: Seal, request: Request):
+    a = auth.need(request, "admin")
+    if exam(False): raise HTTPException(409, "an exam is already sealed; archive it first")
+    if b.release_at <= now(): raise HTTPException(422, "release time must be in the future")
+    if not b.bank_csv: raise HTTPException(422, "upload the question bank (CSV: topic,setter,difficulty,text)")
+    with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8") as f: f.write(b.bank_csv)
+    try: bank = load_bank(f.name)
+    except Exception as err: raise HTTPException(422, f"question bank: {err}")
+    finally: os.unlink(f.name)
+    ex, shares = ceremony(b.release_at, bank)
+    eid, root = secrets.token_hex(8), Exam(ex).root.hex()
+    blob = base64.b64encode(_enc(zlib.compress(json.dumps(ex).encode(), 6), b"exam:" + eid.encode())).decode()
+    with db.tx() as t:
+        if t.one("SELECT 1 FROM meta WHERE k='exam_id'"): raise HTTPException(409, "an exam was sealed meanwhile")
+        db.put("exam", blob, t)
+        for i, s in enumerate(shares, 1): db.put(f"share{i}", _enc(s, b"pending%d" % i).hex(), t)
+        db.put("released", False, t); db.put("exam_id", eid, t)
+        log.add({"e": "sealed", "exam": eid, "release_at": b.release_at, "root": root, "by": a["username"]}, t)
+    return dict(ok=True, phase="sealed", release_time=b.release_at)
+
+@app.post("/admin/exam/archive")
+def admin_archive(b: Confirm, request: Request):
+    a = auth.need(request, "admin")
+    if b.confirm != "ARCHIVE": raise HTTPException(422, 'type ARCHIVE to confirm')
+    with db.tx() as t:
+        eid = t.one("SELECT v FROM meta WHERE k='exam_id'")
+        if not eid: raise HTTPException(404, "no exam sealed yet")
+        t.run("DELETE FROM approvals"); t.run("DELETE FROM opened")
+        t.run("DELETE FROM meta WHERE k IN ('exam', 'exam_id', 'released', 'share1', 'share2', 'share3', 'share4', 'share5')")
+        log.add({"e": "archived", "exam": json.loads(eid[0]), "by": a["username"]}, t)
+    return dict(ok=True, phase="setup")
 
 # ---------- trustee ----------
+def _trustee(request): return int(auth.need(request, "trustee")["username"][-1])
+
+@app.get("/trustee/me")
+def trustee_me(request: Request):
+    i = _trustee(request)
+    return dict(trustee=i, claimed=bool(exam(False)) and db.get(f"share{i}") is None, approved=i in approvals())
+
+@app.post("/trustee/claim")
+def trustee_claim(request: Request):
+    i = _trustee(request); exam(); ip = _ip(request)
+    with db.tx() as t:
+        row = t.one("SELECT v FROM meta WHERE k=?", f"share{i}")
+        if not row: raise HTTPException(410, "already claimed")
+        t.run("DELETE FROM meta WHERE k=?", f"share{i}"); log.add({"e": "share_claimed", "t": i, "from": ip}, t)
+    return dict(share_hex=_dec(bytes.fromhex(json.loads(row[0])), b"pending%d" % i).hex())
+
 @app.post("/trustee/approve")
 def approve(b: Share, request: Request):
-    i = int(auth.need(request, "trustee")["username"][-1])
-    if now() < T: raise HTTPException(403, "before release time")
-    try: raw = bytes.fromhex(b.share_hex)
+    i = _trustee(request); e = exam(); at = now()
+    if at < e.T: raise HTTPException(403, "before release time")
+    try: raw = bytes.fromhex(b.share_hex.strip())
     except ValueError: raise HTTPException(401, "bad share")
-    if not hmac.compare_digest(hashlib.sha256(raw).digest(), share_hashes[i - 1]): raise HTTPException(401, "bad share")
-    at = now()  # read before the transaction: nested transactions would deadlock
+    if not hmac.compare_digest(hashlib.sha256(raw).digest(), e.share_hashes[i - 1]): raise HTTPException(401, "bad share")
     with db.tx() as t:
         have = {r[0] for r in t.all("SELECT trustee FROM approvals")}
-        released = t.one("SELECT v FROM meta WHERE k='released'")
-        if i not in have and not (released and json.loads(released[0])):
+        rel = t.one("SELECT v FROM meta WHERE k='released'")
+        if i not in have and not (rel and json.loads(rel[0])):
             t.run("INSERT INTO approvals (trustee, share, at) VALUES (?, ?, ?)", i, _enc(raw, b"share%d" % i).hex(), at)
-            log.add({"e": "approve", "t": i, "clock": at}, t); have.add(i)
-            if len(have) >= 3: db.put("released", True, t); log.add({"e": "release", "clock": at}, t)
+            log.add({"e": "approve", "t": i, "at": at}, t); have.add(i)
+            if len(have) >= 3: db.put("released", True, t); log.add({"e": "release", "at": at}, t)
     return dict(approvals=sorted(have))
-
-@app.post("/release")
-def release():
-    if not db.get("released", False): raise HTTPException(403, f"need 3 approvals, have {len(approvals())}")
-    return dict(released=True)
-
-@app.get("/trustee/demo-share")
-def demo_share(request: Request):
-    _demo(); i = int(auth.need(request, "trustee")["username"][-1]); return dict(share_hex=_wallet[i - 1])
 
 # ---------- registrar ----------
 @app.get("/registrar/credential/{c}")
 def registrar_credential(c: int, request: Request):
-    u = auth.need(request, "registrar"); _centre(c)
+    u = auth.need(request, "registrar"); _centre(c); e = exam()
     log.add({"e": "credential_viewed", "c": c, "by": u["username"]})
-    return dict(centre=c, cred_hex=creds[c].hex())
+    return dict(centre=c, cred_hex=e.creds[c].hex())
 
 # ---------- centre ----------
 @app.get("/centre/me")
 def centre_me(request: Request):
     c = auth.need(request, "centre")["centre"]
-    return dict(centre=c, offline=c in offline, released=bool(db.get("released", False)))
-
-@app.get("/centre/me/credential")
-def centre_me_cred(request: Request):
-    _demo(); c = auth.need(request, "centre")["centre"]; return dict(cred_hex=creds[c].hex())
+    return dict(centre=c, offline=c in offline, released=released(), opened=bool(db.read("SELECT 1 FROM opened WHERE centre=?", c)))
 
 @app.post("/centre/me/opened")
 def centre_opened(request: Request):
     c = auth.need(request, "centre")["centre"]
-    if not db.get("released", False): raise HTTPException(403, "not released")
+    if not released(): raise HTTPException(403, "not released")
     at = now()
     with db.tx() as t:
         if not t.one("SELECT 1 FROM opened WHERE centre=?", c):
@@ -321,8 +354,8 @@ def centre_opened(request: Request):
 
 # ---------- investigator ----------
 @app.post("/leak")
-def leak(b: Leak, request: Request, x_investigator_key: str = Header("")):
-    _investigator_ok(request, x_investigator_key)
+def leak(b: Leak, request: Request):
+    auth.need(request, "investigator"); e = exam(); texts = e.texts
     matched, misses, marks = set(), [], []
     for raw in (x[:500] for x in b.items):
         ids, _ = match_items(texts, [normalise(raw)])
@@ -333,16 +366,16 @@ def leak(b: Leak, request: Request, x_investigator_key: str = Header("")):
         ids = match_items(texts, [normalise(fixed[i])])[0] if i in fixed else []
         if ids: matched.add(ids[0]); marks.append((raw, ids[0])); rescued += 1  # marks still read from the raw text
         else: fab += 1
-    ids = sorted(matched); a = attribute(M, ids, k=N_CENTRES)
+    ids = sorted(matched); a = attribute(e.M, ids, k=N_CENTRES)
     post = dict(a["top"])
     def fits(centre):  # forged or damaged marks must not accuse anyone
-        got = [mark_fit(raw, _vsecret, centre, texts[q]) for raw, q in marks]
+        got = [mark_fit(raw, e.vsecret, centre, texts[q]) for raw, q in marks]
         right, seen = sum(g for g, _ in got), sum(n for _, n in got)
         return seen >= 8 and right >= 0.9 * seen
     if a["ambiguous"] and len(a["cover"]) == 1 and any(fits(c) for c in a["ambiguous"]):  # break ties with the marks
         score = dict.fromkeys(a["ambiguous"], 0.0)
         for raw, q in marks:
-            for c, ll in decode_variant(raw, _vsecret, a["ambiguous"], question=texts[q]).items(): score[c] += ll
+            for c, ll in decode_variant(raw, e.vsecret, a["ambiguous"], question=texts[q]).items(): score[c] += ll
         post = combine_scores(post, score)
     ranked = sorted(post.items(), key=lambda x: -x[1])
     ent = -sum(p * math.log2(p) for _, p in ranked if p > 0)
@@ -352,44 +385,10 @@ def leak(b: Leak, request: Request, x_investigator_key: str = Header("")):
                 entropy_bits=ent, confidence=ranked[0][1] if ranked else 0.0, claude=llm.enabled(), rescued_by_claude=rescued)
 
 @app.get("/audit")
-def audit(request: Request, offset: int = -1, x_investigator_key: str = Header("")):
-    try: _investigator_ok(request, x_investigator_key)
-    except HTTPException: auth.need(request, "investigator", "admin")
+def audit(request: Request, offset: int = -1):
+    auth.need(request, "investigator", "admin")
     e = log.e
     start = max(0, len(e) - 100) if offset < 0 else offset
     return dict(valid=log.verify(entries=e), head=(e[-1][1] if e else b"\0" * 32).hex(), total=len(e), offset=start,
-                milestones=[ev for ev, _ in e if ev["e"] in ("approve", "release")],
+                milestones=[ev for ev, _ in e if ev["e"] in ("sealed", "approve", "release", "archived")],
                 entries=[dict(event=ev, hash=h.hex()) for ev, h in e[start:start + 100]])
-
-@app.get("/demo/leak/{kind}")
-def demo_leak(kind: str, request: Request):
-    """Fake a leak so judges can try the detective: one | partial | mixed."""
-    _demo(); auth.need(request, "investigator", "admin")
-    rng = secrets.SystemRandom(); a, b = rng.sample(range(N_CENTRES), 2)
-    copy = lambda c, n: [apply_variant(texts[i], c, _vsecret) for i in rng.sample(papers[c], n)]
-    if kind == "one": return dict(truth=[a], items=copy(a, 1))
-    if kind == "partial":
-        items = copy(a, 5)
-        w = items[0].split(); w[1] = "smudged"; items[0] = " ".join(w)
-        return dict(truth=[a], items=items + ["this question was invented by a trickster"])
-    if kind == "mixed": return dict(truth=sorted([a, b]), items=copy(a, 6) + copy(b, 6))
-    raise HTTPException(404, "kind: one | partial | mixed")
-
-# ---------- admin ----------
-@app.get("/admin/users")
-def admin_users(request: Request):
-    auth.need(request, "admin")
-    return [dict(username=u, role=r, centre=c, last_login=l) for u, r, c, l in
-            db.read("SELECT username, role, centre, last_login FROM users ORDER BY role, username")]
-
-@app.post("/clock")
-def set_clock(b: Clock, request: Request):
-    _demo(); auth.need(request, "admin"); db.put("clock", b.now); return dict(clock=b.now)
-
-@app.post("/demo/reset")
-def demo_reset(request: Request):
-    _demo(); auth.need(request, "admin")
-    with db.tx() as t:
-        t.run("DELETE FROM approvals"); t.run("DELETE FROM opened")
-        db.put("clock", 0, t); db.put("released", False, t); log.add({"e": "demo_reset"}, t)
-    return dict(ok=True)

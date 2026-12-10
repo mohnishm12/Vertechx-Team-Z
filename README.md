@@ -16,26 +16,26 @@ Backend is Python (FastAPI + `cryptography`). The frontend is a single HTML file
 
 ```powershell
 pip install -r requirements.txt
-$env:GP_DEMO="1"; python -m uvicorn api:app --port 8000
+$env:GP_STATE_KEY = python -c "import os;print(os.urandom(32).hex())"   # keep it secret, keep it stable
+$env:GP_ADMIN_PASSWORD = "pick-a-temporary-password"
+python -m uvicorn api:app --port 8000
 ```
 
-On cmd: `set GP_DEMO=1&& python -m uvicorn api:app --port 8000`
+Open http://localhost:8000 and sign in as `admin` with that temporary password. You will be asked to set a new one.
 
-Open http://localhost:8000.
+## Running an exam
 
-Demo mode lets one person play every role (trustees, centres, investigator), so it hands out keys it never would in real use. Keep it on your laptop.
+1. **Accounts.** In the admin console create `trustee1`..`trustee5`, `registrar`, `investigator` and one `centre-N` per centre, each with a temporary password. Everyone sets their own password at first sign-in.
+2. **Seal.** Pick the release date and time, upload the question bank (CSV `topic,setter,difficulty,text`, 3,000 rows: 10 topics x 300, 40 setters x 75), press **Seal exam**. 500 papers are built and encrypted; the master key is thrown away. For a trial run, `samples/question-bank-sample.csv` is a synthetic bank (`python manage.py samplebank > bank.csv` makes a fresh one).
+   While an exam is sealed, trustee accounts are locked: not even the admin can reset or replace one.
+3. **Keys.** Each trustee signs in once and claims their key share. It is shown once and the server deletes its copy.
+4. **Credentials.** The registrar looks up each centre's credential and hands it over offline (printed slip).
+5. **Release.** After the release time, 3 of the 5 trustees approve with their share. The third approval releases.
+6. **Open.** Each centre fetches the 105-byte release code (or gets it by SMS) and unlocks its paper in the browser with its credential.
+7. **Leaks.** The investigator pastes leaked lines and gets the source centre with a probability.
+8. **Next exam.** Admin archives the exam; the audit log keeps going.
 
-## Demo walkthrough (about 3 minutes)
-
-1. Press **Trustee 1** while the clock says *Before exam*. Refused: it's not exam time yet.
-2. Switch to **Exam time**, press **Trustee 1** and **Trustee 2**, then **Release papers**. Refused: needs 3.
-3. Press **Trustee 3**, then **Release papers**. The lock opens.
-4. Click any square on the map, then **Unlock this centre**. It opens a 90-question paper with a 105-byte code. Amber squares are offline centres that get the code by SMS.
-5. **Try a stolen code** and **Try a fake code**: both blocked.
-6. **Check it wasn't swapped**: your own browser recomputes the fingerprint, so you don't have to trust our server.
-7. Load each of the three fake leaks and press **Find the source**. It names the centre (or both centres for a mixed leak) and ignores made-up questions.
-
-Press **Start over** in the top bar to reset.
+On Vercel: set `GP_STATE_KEY`, `GP_ADMIN_PASSWORD` and `GP_HOSTS` (e.g. `*.vercel.app`), attach a Postgres database (`DATABASE_URL`), deploy. Every instance shares the same state.
 
 ## How we meet the problem statement
 
@@ -46,19 +46,9 @@ Press **Start over** in the top bar to reset.
 | Offline release payload ≤ 200 bytes | 105-byte signed token (`ghost.release_token`, `unlock.py`) |
 | Verifiable assignment | Merkle root over every sealed paper, checked by `unlock.py` and in the browser |
 | Leak attribution with uncertainty | Question-set overlap, hidden per-centre text marks, mixed-leak detection, "can't be sure" groups |
-| Tamper-evident record | Hash-chained audit log saved to disk; its head is published in `/state` |
+| Tamper-evident record | Hash-chained audit log in the database; its head is published in `/api/state` |
 
-## Running it for real
-
-1. Each trustee (`trustee1`..`trustee5`), the `registrar` and the `investigator` runs `python store.py keygen <name>` on their own machine and sends us the public key it prints.
-2. Put those keys in `pubkeys.json`. On an offline machine, start the server with `GP_STATE_DIR`, `GP_STATE_KEY` (64 hex chars), `GP_RELEASE_AT` (unix time), `GP_PUBKEYS`, and optionally `GP_BANK=questions.csv` (columns `topic,setter,difficulty,text`).
-3. First boot writes one locked file per person (`trustee1.sealed`, ...). Each person opens theirs with `python store.py open <name>.key <name>.sealed`.
-4. Publish the Merkle root from `/state` somewhere outside the server (a printed notice works).
-5. Centres download `/centre/<n>/bundle` ahead of time. On exam day: `python unlock.py bundle.json "<SMS>" credential.txt <root>`.
-
-The server won't start if any of the required settings is missing.
-
-### Optional: Claude for messy leaks
+## Optional: Claude for messy leaks
 
 Leaks often arrive as blurry photos, retyped paraphrases or translations. If `ANTHROPIC_API_KEY` is set, lines the local matcher can't place are sent to Claude (`claude-opus-5-5`) to be rewritten as plain English, then matched locally again. Without the key everything still works, just without that rescue.
 
@@ -75,15 +65,15 @@ $env:ANTHROPIC_API_KEY = "paste-your-key-here"   # this terminal only; never com
 ```powershell
 python -m pytest -q
 python pentest.py
-python demo.py
 ```
 
-`pentest.py` throws 24 attacks at production mode. Every line should say HELD.
+`pentest.py` throws its attacks at the app as deployed. Every line should say HELD.
 
 ## What it can't do (yet)
 
 - Three trustees working together could open early. `timelock.py` sketches the fix (a public time-lock beacon like drand), but it's a simulation and not wired in.
-- Whoever runs first-boot setup, or holds `GP_STATE_KEY`, can read every paper.
+- Whoever holds `GP_STATE_KEY` and the database, or the admin's session at the moment of sealing, can read every paper.
+- Until a trustee claims their key share, the server holds it (encrypted with `GP_STATE_KEY`).
 - If the server clock is wrong, release can happen early.
 - Nobody can stop a photo of an opened paper. Retyping strips the hidden marks; one retyped question still narrows it down to about 15 centres.
 - We trace a copy of the paper, not a person.
