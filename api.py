@@ -281,7 +281,8 @@ def password(b: Pw, request: Request, response: Response):
 @app.get("/admin/users")
 def admin_users(request: Request):
     auth.need(request, "admin")
-    return [dict(username=u, role=r, centre=c, last_login=l, must_change=bool(m)) for u, r, c, l, m in
+    on = {r[0] for r in db.read("SELECT username FROM mfa WHERE enabled=1")}
+    return [dict(username=u, role=r, centre=c, last_login=l, must_change=bool(m), mfa=u in on) for u, r, c, l, m in
             db.read("SELECT username, role, centre, last_login, must_change FROM users ORDER BY role, username")]
 
 @app.post("/admin/users")
