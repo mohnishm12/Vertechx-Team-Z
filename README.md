@@ -58,6 +58,18 @@ Press **Start over** in the top bar to reset.
 
 The server won't start if any of the required settings is missing.
 
+### Optional: Claude for messy leaks
+
+Leaks often arrive as blurry photos, retyped paraphrases or translations. If `ANTHROPIC_API_KEY` is set, lines the local matcher can't place are sent to Claude (`claude-opus-5-5`) to be rewritten as plain English, then matched locally again. Without the key everything still works, just without that rescue.
+
+- Only the unmatched leaked lines go out. The question bank, papers, keys and marks never leave the server.
+- Claude's answer is treated as untrusted text: it is only a search string. It can't name a centre, and the invisible marks are always read from the original leak.
+- Any error, timeout or refusal falls back to the local result. At most 50 lines of 500 characters per request.
+
+```powershell
+$env:ANTHROPIC_API_KEY = "paste-your-key-here"   # this terminal only; never commit it
+```
+
 ## Tests
 
 ```powershell

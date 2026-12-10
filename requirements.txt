@@ -7,3 +7,4 @@ rapidfuzz
 cryptography
 pypdf
 python-pptx
+anthropic

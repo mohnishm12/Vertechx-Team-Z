@@ -5,6 +5,7 @@ Demo (GP_DEMO=1): simulated clock and helper endpoints. Never expose a demo serv
 Env: GP_BANK=questions.csv (topic,setter,difficulty,text), GP_HOSTS=host1,host2
 """
 import base64, collections, hashlib, hmac, json, math, os, random, secrets, time
+from typing import Annotated
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ghost import *
 from variants import apply_variant, combine_scores, decode_variant, mark_fit, normalise
-import store
+import llm, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.getenv("GP_DEMO", "").strip() == "1"  # strip: cmd's `set X=1 && ...` keeps the trailing space
@@ -108,7 +109,13 @@ async def limits(request: Request, call_next):
 
 async def _secure(request, call_next):
     resp = await call_next(request)
-    resp.headers["X-Frame-Options"] = "DENY"; resp.headers["X-Content-Type-Options"] = "nosniff"
+    h = resp.headers
+    h["X-Frame-Options"] = "DENY"; h["X-Content-Type-Options"] = "nosniff"; h["Referrer-Policy"] = "no-referrer"
+    h["Cache-Control"] = "no-store"; h["Cross-Origin-Opener-Policy"] = "same-origin"; h["Cross-Origin-Resource-Policy"] = "same-origin"
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    # inline is needed by the one-file UI; nothing may load from or talk to any other origin
+    h["Content-Security-Policy"] = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                                    "img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     return resp
 
 def _centre(c):
@@ -123,7 +130,7 @@ def _demo():
 class Clock(BaseModel): now: int
 class Share(BaseModel): share_hex: str = Field(max_length=64)
 class Open(BaseModel): token_hex: str = Field(max_length=400); cred_hex: str = Field(max_length=64)
-class Leak(BaseModel): items: list[str] = Field(max_length=200)
+class Leak(BaseModel): items: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=200)
 
 @app.get("/state")
 def state():
@@ -189,10 +196,16 @@ def centres():
 @app.post("/leak")
 def leak(b: Leak, x_investigator_key: str = Header("")):
     _need_investigator(x_investigator_key)
-    matched, fab, marks = set(), 0, []
+    matched, misses, marks = set(), [], []
     for raw in (x[:500] for x in b.items):
-        ids, f = match_items(texts, [normalise(raw)]); fab += f
+        ids, _ = match_items(texts, [normalise(raw)])
         if ids: matched.add(ids[0]); marks.append((raw, ids[0]))
+        else: misses.append(raw)
+    fixed, fab, rescued = llm.clean(misses), 0, 0  # Claude only rewrites lines we couldn't match; {} when off or failing
+    for i, raw in enumerate(misses):
+        ids = match_items(texts, [normalise(fixed[i])])[0] if i in fixed else []
+        if ids: matched.add(ids[0]); marks.append((raw, ids[0])); rescued += 1  # marks still read from the raw text
+        else: fab += 1
     ids = sorted(matched); a = attribute(M, ids, k=N_CENTRES)
     post = dict(a["top"])
     def fits(centre):  # forged or damaged marks must not accuse anyone
@@ -208,7 +221,7 @@ def leak(b: Leak, x_investigator_key: str = Header("")):
     ent = -sum(p * math.log2(p) for _, p in ranked if p > 0)
     return dict(matched_ids=ids, fabricated=fab, top=[dict(centre=c, posterior=p) for c, p in ranked[:5]],
                 ambiguous=[c for c, p in ranked if p >= 0.1 * ranked[0][1]] if ranked else [], cover=a["cover"],
-                entropy_bits=ent, confidence=ranked[0][1] if ranked else 0.0)
+                entropy_bits=ent, confidence=ranked[0][1] if ranked else 0.0, claude=llm.enabled(), rescued_by_claude=rescued)
 
 @app.get("/audit")
 def audit(offset: int = -1, x_investigator_key: str = Header("")):
