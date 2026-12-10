@@ -5,6 +5,4 @@ pytest
 numpy
 rapidfuzz
 cryptography
-pypdf
-python-pptx
 anthropic

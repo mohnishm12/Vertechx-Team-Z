@@ -17,7 +17,7 @@ import hashlib, hmac, os
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives import hashes
-from ghost import shamir_join, shamir_split, P
+from ghost import shamir_join, P
 
 
 class BeaconSim:
