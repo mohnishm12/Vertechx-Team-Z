@@ -31,7 +31,7 @@ nav::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:100%
 .chip.ok{background:var(--green-bg);color:var(--green)}.chip.bad{background:var(--red-bg);color:var(--red)}
 
 /* hero */
-.hero{position:relative;text-align:center;padding:96px 16px 40px;overflow:hidden;isolation:isolate}
+.hero{position:relative;text-align:center;padding:72px 16px 40px;overflow:hidden;isolation:isolate}
 .orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;z-index:-1;animation:float 18s ease-in-out infinite alternate}
 .orb.a{width:520px;height:520px;background:#0071e3;top:-220px;left:-120px}
 .orb.b{width:440px;height:440px;background:#af52de;top:-120px;right:-140px;animation-delay:-6s}
@@ -51,6 +51,9 @@ nav::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:100%
 .cta a:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(0,113,227,.35)}
 .cta a span{display:inline-block;animation:nudge 1.6s ease-in-out infinite}
 @keyframes nudge{50%{transform:translateY(4px)}}
+
+#ghost{display:block;width:min(460px,92vw);height:330px;margin:28px auto 0;cursor:crosshair;touch-action:pan-y;opacity:0;animation:fade 1.2s var(--ease) 1.2s forwards}
+.hero .hint{font-size:13px;margin-top:6px;animation-delay:1.6s;letter-spacing:.02em}
 
 /* marquee */
 .marquee{overflow:hidden;border-block:1px solid var(--line);padding:14px 0;margin:10px 0 36px;-webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
@@ -168,6 +171,8 @@ footer{text-align:center;color:var(--dim);font-size:13px;padding:0 16px 40px}
   <h1 id="title">Exam papers that <span class="grad">can’t leak</span> quietly.</h1>
   <p>Locked until exam time. Opened only when 3 of 5 trustees agree. Works without internet. And if a paper leaks, we find where it came from.</p>
   <div class="cta"><a href="#demo">Try it <span>↓</span></a></div>
+  <canvas id="ghost" aria-label="An exam paper made of particles. Move the mouse over it."></canvas>
+  <p class="hint">Touch the paper. Click it. Scroll down.</p>
 </header>
 
 <div class="marquee" aria-hidden="true"><div id="mq"></div></div>
@@ -319,6 +324,61 @@ function tick() {
 const at = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 const PARTY = ["#0071e3", "#af52de", "#ff375f", "#30d158", "#ffd60a"];
 function busy(btn, fn) { return async () => { btn.classList.add("busy"); try { await fn(); } finally { btn.classList.remove("busy"); } }; }
+
+/* ---------- ghost paper: the hero sheet is ~1,400 particles ---------- */
+(() => {
+  const cv = $("ghost"), g = cv.getContext("2d");
+  let rnd = (s => () => (s = (s + 0x6D2B79F5) | 0, s = Math.imul(s ^ s >>> 15, s | 1), s ^= s + Math.imul(s ^ s >>> 7, s | 61), ((s ^ s >>> 14) >>> 0) / 4294967296))(2026);
+  let W, H, P = [], mouse = {x: -1e4, y: -1e4}, live = true, kick = 0;
+  function build() {
+    const dpr = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pw = 220, ph = 290, ox = (W - pw) / 2, oy = (H - ph) / 2, s = 7, old = P; P = [];
+    const add = (x, y, c, r) => { const o = old[P.length];
+      P.push({hx: ox + x, hy: oy + y, x: o ? o.x : W / 2 + (rnd() - .5) * W * 1.6, y: o ? o.y : H / 2 + (rnd() - .5) * H * 1.6,
+        vx: 0, vy: 0, c, r, k: rnd()}); };
+    for (let x = 0; x <= pw; x += s) { add(x, 0, 0, 1.4); add(x, ph, 0, 1.4); }          // edges
+    for (let y = s; y < ph; y += s) { add(0, y, 0, 1.4); add(pw, y, 0, 1.4); }
+    for (let x = 18; x < 150; x += 4) for (let y = 20; y <= 28; y += 4) add(x, y, 1, 1.5); // title
+    for (let y = 52, n = 1; y < ph - 50; y += 17, n++) {                                    // question lines
+      const len = 90 + rnd() * 100; add(16, y, 2, 2.2);
+      for (let x = 28; x < 28 + len; x += 4) add(x, y, 3, 1.1);
+    }
+    for (let a = 0; a < Math.PI * 2; a += .25) add(pw - 34 + Math.cos(a) * 16, ph - 32 + Math.sin(a) * 16, 4, 1.6); // seal
+    for (let a = 0; a < Math.PI * 2; a += .5) add(pw - 34 + Math.cos(a) * 8, ph - 32 + Math.sin(a) * 8, 4, 1.6);
+  }
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  let C;
+  const colors = () => C = [css("--dim"), css("--blue"), "#af52de", css("--txt"), wasReleased ? css("--green") : "#ff375f"];
+  function frame() {
+    if (!live) return;
+    const dis = Math.min(1, Math.max(0, (90 - cv.getBoundingClientRect().top) / 300));  // fades as it scrolls past the top
+    g.clearRect(0, 0, W, H);
+    for (const p of P) {
+      const tx = p.hx + Math.sin(p.k * 9 + dis * 4) * dis * 60, ty = p.hy - dis * (80 + p.k * 220);
+      let ax = (tx - p.x) * .045, ay = (ty - p.y) * .045;
+      const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
+      if (d2 < 6400) { const f = (6400 - d2) / 6400 * 2.4; ax += dx / Math.sqrt(d2 + 1) * f; ay += dy / Math.sqrt(d2 + 1) * f; }
+      if (kick) { const a = p.k * 40; ax += Math.cos(a) * kick * (.5 + p.k); ay += Math.sin(a) * kick * (.5 + p.k); }
+      p.vx = (p.vx + ax) * .86; p.vy = (p.vy + ay) * .86; p.x += p.vx; p.y += p.vy;
+      g.globalAlpha = (1 - dis * .85) * (p.c === 0 ? .55 : .95);
+      g.fillStyle = C[p.c]; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill();
+    }
+    kick *= .8; if (kick < .1) kick = 0;
+    requestAnimationFrame(frame);
+  }
+  const pos = e => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
+  cv.addEventListener("pointermove", pos); cv.addEventListener("pointerleave", () => mouse.x = mouse.y = -1e4);
+  cv.addEventListener("click", () => kick = 9);
+  addEventListener("resize", () => { build(); if (calm) still(); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", colors);
+  setInterval(colors, 1000);                                                  // seal turns green after release
+  const still = () => { colors(); g.clearRect(0, 0, W, H); for (const p of P) { g.globalAlpha = p.c ? .95 : .55; g.fillStyle = C[p.c]; g.beginPath(); g.arc(p.hx, p.hy, p.r, 0, 7); g.fill(); } };
+  build(); colors();
+  if (calm) { cv.style.opacity = 1; return still(); }
+  new IntersectionObserver(es => { const was = live; live = es[0].isIntersecting; if (live && !was) frame(); }).observe(cv);
+  frame();
+})();
 
 /* ---------- app ---------- */
 async function refresh() {
