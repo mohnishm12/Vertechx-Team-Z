@@ -632,8 +632,8 @@ dialog .row{justify-content:flex-end;margin-top:8px}
       <form class="stack" data-seal novalidate>
         <div class="field"><label for="exAt">Release date and time</label>
           <input class="input" id="exAt" type="datetime-local" required aria-describedby="exAtH"><span class="help" id="exAtH">Your local time. Trustees can approve only after this moment.</span></div>
-        <div class="field"><label for="exCsv">Question bank (optional)</label>
-          <input class="input" id="exCsv" type="file" accept=".csv,text/csv" aria-describedby="exCsvH"><span class="help" id="exCsvH">CSV with header topic,setter,difficulty,text and 3,000 rows, up to 2 MB. Required.</span></div>
+        <div class="field"><label for="exCsv">Question bank</label>
+          <input class="input" id="exCsv" type="file" accept=".csv,text/csv" aria-describedby="exCsvH"><span class="help" id="exCsvH" data-exbank>Waiting for the registrar to upload it. Or attach the CSV here (topic,setter,difficulty,text, 3,000 rows, up to 2 MB).</span></div>
         <div class="prog" data-prog hidden></div>
         <p class="msg" data-sealmsg role="status" aria-live="polite"></p>
         <div><button class="btn btn-p" type="submit" data-sealbtn>Seal exam</button></div>
@@ -711,6 +711,17 @@ dialog .row{justify-content:flex-end;margin-top:8px}
 </template>
 
 <template id="t-registrar">
+  <section class="card" aria-labelledby="rbH">
+    <div class="card-h"><h2 id="rbH">Question bank</h2><span class="pill" data-bstat>Not uploaded</span></div>
+    <form class="stack" data-bform novalidate>
+      <p class="sub" data-bsub>Upload the question bank before the exam is sealed. It is checked, encrypted and kept until the exam controller seals. Uploading again replaces it.</p>
+      <dl class="kv" data-binfo hidden></dl>
+      <div class="field"><label for="rbF">Question bank file</label>
+        <input class="input" id="rbF" type="file" accept=".csv,text/csv" aria-describedby="rbFH"><span class="help" id="rbFH">CSV with header topic,setter,difficulty,text and 3,000 rows, up to 2 MB.</span></div>
+      <p class="msg" data-bmsg role="status" aria-live="polite"></p>
+      <div><button class="btn btn-p" type="submit" data-bbtn>Upload question bank</button></div>
+    </form>
+  </section>
   <section class="card" aria-labelledby="rgH">
     <div class="card-h"><h2 id="rgH">Look up a centre credential</h2></div>
     <form class="stack" data-rform novalidate>
@@ -1109,7 +1120,7 @@ const trusteeNo = me => +(String(me.username).match(/(\d+)$/)?.[1] || 0);
 const DESK = {
   admin: () => ["Exam controller", "Control room", deskAdmin, "two"],
   trustee: me => [`Trustee ${trusteeNo(me)}`, "Release approval", deskTrustee, "two"],
-  registrar: () => ["Registrar", "Centre credentials", deskRegistrar, "two"],
+  registrar: () => ["Registrar", "Question bank and centre credentials", deskRegistrar, "two"],
   centre: me => ["Exam centre", `Centre ${me.centre ?? ""}`, deskCentre, "two"],
   investigator: () => ["Investigator", "Leak desk", deskInvestigator, "two"]
 };
@@ -1182,6 +1193,15 @@ function deskAdmin(host) {
         ["Approvals", `${nApp(s)} of 3 needed`], ["Merkle root", rootB]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v))));
     }
   };
+  // question bank uploaded by the registrar
+  let bankInfo = {};
+  const loadBank = async () => {
+    bankInfo = await api("/registrar/bank").catch(() => ({}));
+    q("[data-exbank]").textContent = bankInfo.questions
+      ? `Uploaded by ${bankInfo.by} on ${fmtTime(bankInfo.at)}: ${fmt(bankInfo.questions)} questions. Sealing uses it. Attach a file only to replace it.`
+      : "Waiting for the registrar to upload it. Or attach the CSV here (topic,setter,difficulty,text, 3,000 rows, up to 2 MB).";
+  };
+  loadBank();
   // seal
   q("[data-seal]").onsubmit = async e => {
     e.preventDefault();
@@ -1190,8 +1210,8 @@ function deskAdmin(host) {
     if (!at.value || !isFinite(t)) return say(msg, "Choose a release date and time.", "bad");
     if (t <= nowS() + 60) return say(msg, "The release time must be in the future.", "bad");
     const body = {release_at: t}, file = q("#exCsv").files[0];
-    if (!file) return say(msg, "Choose the question bank CSV file.", "bad");
-    {
+    if (!file && !bankInfo.questions) return say(msg, "No question bank yet. Ask the registrar to upload it, or attach the CSV.", "bad");
+    if (file) {
       if (file.size > 2 * 1024 * 1024) return say(msg, "That file is over 2 MB.", "bad");
       const txt = await readFile(file).catch(() => null);
       if (txt == null) return say(msg, "Could not read that file.", "bad");
@@ -1344,6 +1364,33 @@ function deskTrustee(host) {
 /* ---------- registrar ---------- */
 function deskRegistrar(host) {
   const q = s => $(s, host); let cur = null;
+  const paintBank = async () => {
+    const b = await api("/registrar/bank").catch(() => ({})), sealed = phaseOf(S.state || {}) !== "setup";
+    const st = q("[data-bstat]");
+    st.textContent = sealed ? "Sealed into the exam" : b.questions ? "Uploaded" : "Not uploaded";
+    st.className = "pill" + (sealed || b.questions ? " ok" : "");
+    q("[data-binfo]").hidden = !b.questions;
+    if (b.questions) q("[data-binfo]").replaceChildren(...[["Questions", fmt(b.questions)], ["Topics", fmt(b.topics)], ["Setters", fmt(b.setters)],
+      ["Uploaded", `${fmtTime(b.at)} by ${b.by}`], ["Fingerprint", short(b.sha256)]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v))));
+    q("[data-bsub]").textContent = sealed ? "The exam is sealed, so the bank is locked inside it. You can upload a new one after the exam is archived."
+      : "Upload the question bank before the exam is sealed. It is checked, encrypted and kept until the exam controller seals. Uploading again replaces it.";
+    q("#rbF").disabled = q("[data-bbtn]").disabled = sealed;
+  };
+  paintBank();
+  q("[data-bform]").onsubmit = async e => {
+    e.preventDefault();
+    const msg = q("[data-bmsg]"), btn = q("[data-bbtn]"), file = q("#rbF").files[0];
+    if (!file) return say(msg, "Choose the question bank CSV file.", "bad");
+    if (file.size > 2 * 1024 * 1024) return say(msg, "That file is over 2 MB.", "bad");
+    const txt = await readFile(file).catch(() => null);
+    if (txt == null) return say(msg, "Could not read that file.", "bad");
+    const head = txt.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0].trim().toLowerCase().replace(/\s/g, "");
+    if (head !== "topic,setter,difficulty,text") return say(msg, "The first line must be: topic,setter,difficulty,text", "bad");
+    btn.setAttribute("aria-busy", "true"); say(msg, "Checking and encrypting the bank.", "");
+    try { const r = await api("/registrar/bank", {bank_csv: txt}); q("#rbF").value = ""; say(msg, `Uploaded ${fmt(r.questions)} questions. The exam controller can seal now.`, "ok"); await paintBank(); }
+    catch (er) { say(msg, nice(er), "bad"); }
+    finally { btn.removeAttribute("aria-busy"); }
+  };
   q("[data-rform]").onsubmit = async e => {
     e.preventDefault();
     const v = q("#rgC").value.trim(), max = (S.state?.centres || 500) - 1, msg = q("[data-rmsg]"), btn = q("[data-rbtn]");

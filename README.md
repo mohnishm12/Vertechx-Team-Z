@@ -26,7 +26,7 @@ Open http://localhost:8000 and sign in as `admin` with that temporary password. 
 ## Running an exam
 
 1. **Accounts.** In the admin console create `trustee1`..`trustee5`, `registrar`, `investigator` and one `centre-N` per centre, each with a temporary password. Everyone sets their own password at first sign-in.
-2. **Seal.** Pick the release date and time, upload the question bank (CSV `topic,setter,difficulty,text`, 3,000 rows: 10 topics x 300, 40 setters x 75), press **Seal exam**. 500 papers are built and encrypted; the master key is thrown away. For a trial run, `samples/question-bank-sample.csv` is a synthetic bank (`python manage.py samplebank > bank.csv` makes a fresh one).
+2. **Seal.** The registrar uploads the question bank from their desk (it is checked and stored encrypted until sealing). The admin picks the release date and time and seals; the admin can also attach the bank directly. The bank is a CSV `topic,setter,difficulty,text`, 3,000 rows: 10 topics x 300, 40 setters x 75). Pressing **Seal exam**: 500 papers are built and encrypted; the master key is thrown away. For a trial run, `samples/question-bank-sample.csv` is a synthetic bank (`python manage.py samplebank > bank.csv` makes a fresh one).
    While an exam is sealed, trustee accounts are locked: not even the admin can reset or replace one.
 3. **Keys.** Each trustee signs in once and claims their key share. It is shown once and the server deletes its copy.
 4. **Credentials.** The registrar looks up each centre's credential and hands it over offline (printed slip).

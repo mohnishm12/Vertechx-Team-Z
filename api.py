@@ -120,7 +120,7 @@ def _ip(request):  # x-real-ip is only trusted behind Vercel's proxy
 @app.middleware("http")
 async def limits(request: Request, call_next):
     if request.method == "POST":
-        n, cap = request.headers.get("content-length", ""), 2_000_000 if request.url.path == "/admin/exam" else 200_000
+        n, cap = request.headers.get("content-length", ""), 2_000_000 if request.url.path in ("/admin/exam", "/registrar/bank") else 200_000
         if not n.isdigit() or int(n) > cap: return JSONResponse({"detail": "body too large"}, 413)
         if request.headers.get("x-gp") != "1": return JSONResponse({"detail": "missing X-GP header"}, 403)  # CSRF guard
     if not (request.method == "GET" and re.fullmatch(r"/(centre/\d+/(proof|bundle)|static/.*)", request.url.path)):
@@ -154,6 +154,7 @@ class Pw(BaseModel): old: str = Field(max_length=200); new: str = Field(max_leng
 class Leak(BaseModel): items: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=200)
 class NewUser(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200)
 class Seal(BaseModel): release_at: int = Field(ge=0, le=2**32 - 1); bank_csv: str = Field("", max_length=1_900_000)
+class Bank(BaseModel): bank_csv: str = Field(min_length=1, max_length=1_900_000)
 class Confirm(BaseModel): confirm: str = Field(max_length=16)
 
 # ---------- public ----------
@@ -263,16 +264,20 @@ def admin_delete_user(name: str, request: Request):
         t.run("DELETE FROM users WHERE username=?", name); log.add({"e": "user_deleted", "u": name, "by": a["username"]}, t)
     return dict(ok=True)
 
+def _parse_bank(csv_text):
+    with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8") as f: f.write(csv_text)
+    try: return load_bank(f.name)
+    except Exception as err: raise HTTPException(422, f"question bank: {err}")
+    finally: os.unlink(f.name)
+
 @app.post("/admin/exam")
 def admin_seal(b: Seal, request: Request):
     a = auth.need(request, "admin")
     if exam(False): raise HTTPException(409, "an exam is already sealed; archive it first")
     if b.release_at <= now(): raise HTTPException(422, "release time must be in the future")
-    if not b.bank_csv: raise HTTPException(422, "upload the question bank (CSV: topic,setter,difficulty,text)")
-    with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8") as f: f.write(b.bank_csv)
-    try: bank = load_bank(f.name)
-    except Exception as err: raise HTTPException(422, f"question bank: {err}")
-    finally: os.unlink(f.name)
+    if b.bank_csv: bank = _parse_bank(b.bank_csv)
+    elif (p := db.get("bank_pending")): bank = _parse_bank(_dec(bytes.fromhex(p), b"bank").decode())
+    else: raise HTTPException(422, "no question bank yet: the registrar uploads it, or attach the CSV here")
     ex, shares = ceremony(b.release_at, bank)
     eid, root = secrets.token_hex(8), Exam(ex).root.hex()
     blob = base64.b64encode(_enc(zlib.compress(json.dumps(ex).encode(), 6), b"exam:" + eid.encode())).decode()
@@ -281,6 +286,7 @@ def admin_seal(b: Seal, request: Request):
         db.put("exam", blob, t)
         for i, s in enumerate(shares, 1): db.put(f"share{i}", _enc(s, b"pending%d" % i).hex(), t)
         db.put("released", False, t); db.put("exam_id", eid, t)
+        t.run("DELETE FROM meta WHERE k IN ('bank_pending', 'bank_info')")  # the bank now lives only inside the sealed exam
         log.add({"e": "sealed", "exam": eid, "release_at": b.release_at, "root": root, "by": a["username"]}, t)
     return dict(ok=True, phase="sealed", release_time=b.release_at)
 
@@ -330,6 +336,25 @@ def approve(b: Share, request: Request):
     return dict(approvals=sorted(have))
 
 # ---------- registrar ----------
+@app.post("/registrar/bank")
+def registrar_bank(b: Bank, request: Request):
+    """The registrar uploads the question bank; it waits encrypted until the admin seals. Re-upload replaces it."""
+    u = auth.need(request, "registrar")
+    if exam(False): raise HTTPException(409, "an exam is already sealed; the bank can change only after it is archived")
+    bank = _parse_bank(b.bank_csv)
+    info = dict(questions=len(bank), setters=len({q["setter"] for q in bank}), topics=len({q["topic"] for q in bank}),
+                sha256=hashlib.sha256(b.bank_csv.encode()).hexdigest(), by=u["username"], at=now())
+    with db.tx() as t:
+        if t.one("SELECT 1 FROM meta WHERE k='exam_id'"): raise HTTPException(409, "an exam was sealed meanwhile")
+        db.put("bank_pending", _enc(b.bank_csv.encode(), b"bank").hex(), t); db.put("bank_info", info, t)
+        log.add({"e": "bank_uploaded", "q": info["questions"], "sha256": info["sha256"], "by": u["username"]}, t)
+    return info
+
+@app.get("/registrar/bank")
+def registrar_bank_info(request: Request):
+    auth.need(request, "registrar", "admin")
+    return db.get("bank_info") or {}
+
 @app.get("/registrar/credential/{c}")
 def registrar_credential(c: int, request: Request):
     u = auth.need(request, "registrar"); _centre(c); e = exam()

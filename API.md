@@ -33,7 +33,7 @@ Accounts are created only by the admin, with a temporary password; the user must
 - `GET /admin/users` → `[{username, role, centre, last_login, must_change}]`
 - `POST /admin/users {username, password}` → create, or reset an existing user's password (temporary, must change). Not for `admin` itself.
 - `POST /admin/users/{username}/delete` → remove an account (not `admin`).
-- `POST /admin/exam {release_at, bank_csv}` → seal a new exam (only in `setup`; release_at in the future). `bank_csv` required: header `topic,setter,difficulty,text`, 3000 rows. Takes ~10 s. Body up to 2 MB. Trustee accounts cannot be reset or deleted while an exam is sealed (409).
+- `POST /admin/exam {release_at, bank_csv}` → seal a new exam (only in `setup`; release_at in the future). Uses the bank the registrar uploaded; `bank_csv` (header `topic,setter,difficulty,text`, 3000 rows) is optional and overrides it. 422 if neither. Takes ~10 s. Body up to 2 MB. Trustee accounts cannot be reset or deleted while an exam is sealed (409).
 - `POST /admin/exam/archive {confirm: "ARCHIVE"}` → back to `setup`.
 - `GET /audit?offset=-1` (also investigator) → `{valid, head, total, offset, milestones, entries:[{event, hash}]}`
 
@@ -43,6 +43,8 @@ Accounts are created only by the admin, with a temporary password; the user must
 - `POST /trustee/approve {share_hex}` → `{approvals}`. 403 before release time, 401 wrong share. Third valid approval releases.
 
 ## Registrar
+- `POST /registrar/bank {bank_csv}` → `{questions, topics, setters, sha256, by, at}`. Only in `setup` (409 once sealed). Validated, stored encrypted, replaces any earlier upload; deleted when the exam is sealed (it then lives only inside the sealed exam). Body up to 2 MB.
+- `GET /registrar/bank` (registrar or admin) → same info, or `{}` if nothing is waiting.
 - `GET /registrar/credential/{c}` → `{centre, cred_hex}` (audit-logged).
 
 ## Centre

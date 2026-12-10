@@ -38,7 +38,17 @@ for u in USERS:
 assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] - 5, "bank_csv": BANK}).status_code == 422  # past release time
 assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600}).status_code == 422  # a real bank is required
 assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600, "bank_csv": "topic,setter,difficulty,text\nx,y,zz,q\n"}).status_code == 422
-assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600, "bank_csv": BANK}).json()["phase"] == "sealed"
+# the registrar uploads the question bank; the admin seals with it and never handles the file
+REG = who("registrar")
+assert who("investigator").post("/registrar/bank", json={"bank_csv": BANK}).status_code == 403
+assert ADMIN.post("/registrar/bank", json={"bank_csv": BANK}).status_code == 403
+assert REG.post("/registrar/bank", json={"bank_csv": "topic,setter,difficulty,text\nx,y,zz,q\n"}).status_code == 422
+up = REG.post("/registrar/bank", json={"bank_csv": BANK}).json()
+assert up["questions"] == 3000 and up["by"] == "registrar" and ADMIN.get("/registrar/bank").json()["sha256"] == up["sha256"]
+assert BANK.split("\n")[1] not in str(api.db.read("SELECT v FROM meta"))  # stored encrypted
+assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600}).json()["phase"] == "sealed"
+assert REG.get("/registrar/bank").json() == {} and api.db.get("bank_pending") is None  # bank now lives only in the sealed exam
+assert REG.post("/registrar/bank", json={"bank_csv": BANK}).status_code == 409  # locked while sealed
 assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 7200, "bank_csv": BANK}).status_code == 409  # one exam at a time
 E = api.exam()
 T = {i: who(f"trustee{i}") for i in range(1, 6)}
