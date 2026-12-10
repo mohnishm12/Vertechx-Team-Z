@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f7f7f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)">
 <meta name="description" content="Ghost Paper: exam papers that stay sealed until the exam starts, open only when three of five trustees agree, and trace any leak back to its centre.">
 <title>Ghost Paper</title>
 <link rel="preload" href="/static/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -30,12 +30,12 @@
 
 /* ============ design tokens ============ */
 :root{
-  /* colour: warm paper, ink, iris */
+  /* colour: warm paper, navy ink, brass seal */
   --bg:#f7f7f4; --bg2:#efeee9; --surface:#fff; --surface2:#fbfbf9; --line:#e6e4dd; --line2:#d2cfc5;
-  --text:#131316; --muted:#5d5b56; --faint:#8b8880;
-  --accent:#4f46e5; --accent-ink:#fff; --accent-soft:#eeedfd; --accent-text:#4338ca; --accent-2:#7c3aed;
+  --text:#0f1a2e; --muted:#59606e; --faint:#8b8880;
+  --accent:#1d3b8b; --accent-ink:#fff; --accent-soft:#e8edf8; --accent-text:#1d3b8b; --accent-2:#b08a3e;
   --ok:#0f7b4b; --ok-soft:#e3f3e9; --warn:#8a5300; --warn-soft:#fbf0da; --bad:#b42318; --bad-soft:#fdebe8;
-  --glow:rgb(79 70 229 / .16); --dot:rgb(19 19 22 / .13);
+  --glow:rgb(29 59 139 / .14); --dot:rgb(15 26 46 / .13);
   /* type */
   --sans:"Plex",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --serif:"Newsreader",ui-serif,Georgia,"Times New Roman",serif;
@@ -56,11 +56,11 @@
 }
 [data-theme=dark]{
   color-scheme:dark;
-  --bg:#0b0b0e; --bg2:#121216; --surface:#141418; --surface2:#18181d; --line:#25252c; --line2:#34343d;
-  --text:#ededf0; --muted:#a3a3ad; --faint:#74747e;
-  --accent:#8f88ff; --accent-ink:#0c0a24; --accent-soft:#1d1b3c; --accent-text:#aaa5ff; --accent-2:#b18cff;
+  --bg:#0a1020; --bg2:#0e1528; --surface:#111a2e; --surface2:#152038; --line:#1f2a44; --line2:#2c3a5c;
+  --text:#e8ecf5; --muted:#a3adc2; --faint:#717c94;
+  --accent:#8fb0ff; --accent-ink:#0a1020; --accent-soft:#16244a; --accent-text:#a9c2ff; --accent-2:#d9b96e;
   --ok:#4ade80; --ok-soft:#0f2519; --warn:#f6c453; --warn-soft:#2a2110; --bad:#ff8f86; --bad-soft:#2e1513;
-  --glow:rgb(143 136 255 / .18); --dot:rgb(237 237 240 / .1);
+  --glow:rgb(143 176 255 / .16); --dot:rgb(232 236 245 / .1);
   --e1:0 1px 0 rgb(255 255 255 / .03) inset;
   --e2:0 1px 0 rgb(255 255 255 / .04) inset,0 16px 40px -20px rgb(0 0 0 / .7);
   --e3:0 1px 0 rgb(255 255 255 / .05) inset,0 40px 90px -30px rgb(0 0 0 / .85);
