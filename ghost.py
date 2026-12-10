@@ -27,8 +27,8 @@ def load_bank(path):
     """Organisers' real bank. CSV header: topic,setter,difficulty,text. Enforces the fixed conditions."""
     with open(path, encoding="utf-8-sig", newline="") as f: rows = list(csv.DictReader(f))
     topics = sorted({r["topic"] for r in rows}); setters = sorted({r["setter"] for r in rows})
-    qs = [dict(id=i, topic=topics.index(r["topic"]), setter=setters.index(r["setter"]), diff=int(r["difficulty"]),
-               text=" ".join(r["text"].split())) for i, r in enumerate(rows)]
+    qs = [dict(id=i, topic=topics.index(r["topic"]), setter=setters.index(r["setter"]), setter_name=r["setter"].strip()[:60],
+               diff=int(r["difficulty"]), text=" ".join(r["text"].split())) for i, r in enumerate(rows)]
     count = lambda k: sorted(collections.Counter(q[k] for q in qs).values())
     if len(qs) != 3000 or count("topic") != [300] * N_TOPICS or count("setter") != [PER_SETTER] * N_SETTERS:
         raise ValueError("bank must be 3000 questions: 10 topics x 300, 40 setters x 75")

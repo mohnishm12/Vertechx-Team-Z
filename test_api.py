@@ -59,7 +59,7 @@ INV = who("investigator")
 def reset():
     api._hits.clear(); CLOCK[0] = E.T - 60
     with db.tx() as t:
-        t.run("DELETE FROM fails"); t.run("DELETE FROM approvals"); t.run("DELETE FROM opened"); db.put("released", False, t)
+        t.run("DELETE FROM fails"); t.run("DELETE FROM approvals"); t.run("DELETE FROM opened"); t.run("DELETE FROM copies"); db.put("released", False, t)
 
 def approve(i, s=None): return T[i].post("/trustee/approve", json={"share_hex": s or SHARES[i]})
 
@@ -321,6 +321,86 @@ def test_two_step_sign_in():
     assert ADMIN.post("/admin/users/admin/mfa/clear").status_code == 403
     with api.db.tx() as t: t.run("DELETE FROM fails")
 
+
+# ---------- forensics: which copy, which setter, question order, every leak type ----------
+from variants import apply_copy, normalise as _norm
+DEV = "ab" * 16
+def _inv(): return who("investigator")  # earlier tests sign the shared investigator session out
+
+def _copy(kind="screen", dev=DEV):
+    r = who("centre-42").post("/centre/me/copy", json={"kind": kind, "device": dev}); assert r.status_code == 200, r.text; return r.json()
+
+def _leak_of_copy(cen, cp, n=3, seed=4):  # what a copy-paste leak of that exact screen or printout looks like
+    qs = random.Random(seed).sample(range(90), n)
+    return [apply_copy(api.apply_variant(E.texts[E.papers[cen][i]], cen, E.vsecret), cp["plan"][i]) for i in qs]
+
+def test_copy_rules_and_device_record():
+    assert who("centre-42").post("/centre/me/copy", json={"kind": "screen", "device": DEV}).status_code == 403  # before release
+    released()
+    s = who("centre-42")
+    assert s.post("/centre/me/copy", json={"kind": "photo", "device": DEV}).status_code == 422
+    assert s.post("/centre/me/copy", json={"kind": "screen", "device": "<script>"}).status_code == 422
+    assert _inv().post("/centre/me/copy", json={"kind": "screen", "device": DEV}).status_code == 403
+    a, b = _copy("screen"), _copy("print", "cd" * 16)
+    assert (a["copy"], b["copy"]) == (1, 2) and len(a["plan"]) == 90 and a["plan"] != b["plan"]
+    assert s.get("/centre/me").json()["opened"] is True  # a copy counts as opening
+    rows = _inv().get("/investigator/copies/42").json()
+    assert [(r["copy"], r["kind"], r["device"]) for r in rows] == [(1, "screen", DEV), (2, "print", "cd" * 16)] and rows[0]["ip"]
+    assert s.get("/investigator/copies/42").status_code == 403 and c.get("/investigator/copies/42").status_code == 401
+    assert any(e["event"]["e"] == "copy" and e["event"]["n"] == 2 for e in _inv().get("/audit").json()["entries"])
+    with db.tx() as t:
+        for n in range(3, api.MAX_COPIES + 1): t.run("INSERT INTO copies (centre, copy, kind, at, ip, ua, device) VALUES (42, ?, 'screen', 0, '', '', '')", n)
+    assert s.post("/centre/me/copy", json={"kind": "print", "device": DEV}).status_code == 429
+
+def test_copy_paste_leak_names_the_exact_copy():
+    released(); a, b, cc = _copy("screen"), _copy("print", "cd" * 16), _copy("screen", "ef" * 16)
+    for cp, dev in ((b, "cd" * 16), (a, DEV), (cc, "ef" * 16)):
+        r = _inv().post("/leak", json={"items": _leak_of_copy(42, cp)}).json()
+        assert r["source"] == "centre" and r["top"][0]["centre"] == 42
+        assert r["copy_match"]["copy"] == cp["copy"] and r["copy_match"]["device"] == dev and r["clues"]["copy"]
+        assert [x["copy"] for x in r["copies"]] == [1, 2, 3]
+    one = _inv().post("/leak", json={"items": _leak_of_copy(42, b, n=1)}).json()  # even one pasted question
+    assert one["top"][0]["centre"] == 42 and one["copy_match"]["copy"] == 2
+
+def test_retyped_or_forged_copy_marks_name_no_copy():
+    released(); cp = _copy("print")
+    retyped = [_norm(x) for x in _leak_of_copy(42, cp, n=5)]  # photo / retype: invisible marks gone
+    r = _inv().post("/leak", json={"items": retyped}).json()
+    assert r["top"][0]["centre"] == 42 and r["copy_match"] is None and "no copy marks" in r["copy_note"]
+    rnd = random.Random(9)  # someone sprinkles mark characters at random to frame a copy
+    forged = [" ".join(w + rnd.choice(["", "\u2060", "\u2063", "\u2060\u2063"]) for w in x.split(" ")) for x in retyped]
+    assert _inv().post("/leak", json={"items": forged}).json()["copy_match"] is None
+
+def test_unopened_centre_has_no_copies_to_blame():
+    r = _inv().post("/leak", json={"items": [E.texts[q] for q in E.papers[7][:5]]}).json()
+    assert r["top"][0]["centre"] == 7 and r["copy_match"] is None and r["copies"] == [] and "no copies" in r["copy_note"]
+
+def test_setter_leak_points_before_sealing():
+    s = E.bank[0]["setter"]; mine = [q["id"] for q in E.bank if q["setter"] == s]
+    r = _inv().post("/leak", json={"items": [E.texts[q] for q in random.Random(2).sample(mine, 7)]}).json()
+    assert r["source"] == "setter" and r["setter"]["flagged"] and r["setter"]["count"] == 7 and r["setter"]["name"].startswith("S")
+    centre = _inv().post("/leak", json={"items": [E.texts[q] for q in random.Random(3).sample(E.papers[200], 6)]}).json()
+    assert centre["source"] == "centre" and centre["top"][0]["centre"] == 200 and not centre["setter"]["flagged"]
+
+def test_whole_bank_leak_is_not_pinned_on_one_centre():
+    qs = random.Random(5).sample(range(3000), 15)
+    r = _inv().post("/leak", json={"items": [E.texts[q] for q in qs]}).json()
+    assert r["source"] == "bank_or_centres" and len(r["cover"]) >= 3 and r["copy_match"] is None
+
+def test_order_clue_reranks_but_never_clears_a_centre():
+    rnd = random.Random(11)
+    for _ in range(4000):  # find 3 questions shared by several papers where only one paper has them in this order
+        cen = rnd.randrange(500); qs = rnd.sample(E.papers[cen], 3); qs.sort(key=E.papers[cen].index)
+        a = api.attribute(E.M, sorted(qs), k=500)
+        if len(a["ambiguous"]) < 2: continue
+        sig = api.order_signature(E.papers, qs, a["ambiguous"]); full = 3 * api.math.log(1.8)
+        if sum(v >= full - 1e-9 for v in sig.values()) == 1: break
+    else: pytest.skip("no ambiguous triple found")
+    r = _inv().post("/leak", json={"items": [E.texts[q] for q in qs]}).json()  # bank text: no marks, so only set + order
+    assert r["clues"]["order"] and not r["clues"]["marks"] and r["top"][0]["centre"] == cen
+    assert set(a["ambiguous"]) <= set(r["ambiguous"])  # still "can't be sure": nobody cleared by order alone
+    rev = _inv().post("/leak", json={"items": [E.texts[q] for q in reversed(qs)]}).json()
+    assert cen in rev["ambiguous"]
 
 def test_zz_archive_back_to_setup():  # last: changes the exam
     assert ADMIN.post("/admin/exam/archive", json={"confirm": "yes"}).status_code == 422

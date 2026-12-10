@@ -51,7 +51,8 @@ Accounts are created only by the admin, with a temporary password; the user must
 
 ## Centre
 - `GET /centre/me` → `{centre, offline, released, opened}`
-- `POST /centre/me/opened` → body `{}`; records the open (403 before release).
+- `POST /centre/me/opened` → body `{}`; records the open (403 before release). Kept for offline-built clients; the browser uses `/centre/me/copy`.
+- `POST /centre/me/copy {kind: "screen"|"print", device: 32 hex}` → `{copy, kind, at, plan}`. Registers a numbered copy (time, IP, browser, device id) and counts as opening. `plan[i]` is `[[word index, symbol], ...]` for question i: glue U+2060 (bit 0) and/or U+2063 (bit 1) to that word. 403 before release, 429 after 50 copies per centre.
 - Unlock in the browser (the credential never leaves the device):
   1. token = 105 bytes: `body = token[0:41]`, `sig = token[41:105]`. Verify Ed25519 `sig` over `body` with `pubkey_hex`.
   2. body = `ver(1) | centre(2, BE) | paper(2, BE) | T(4, BE) | masked_key(32)`. Require ver==1, centre == mine, `now >= T` (T from the token, `now` from `/api/state`).
@@ -61,7 +62,12 @@ Accounts are created only by the admin, with a temporary password; the user must
   6. plaintext = UTF-8 JSON array of 90 question strings.
 
 ## Investigator
-- `POST /leak {items:[str]}` → `{matched_ids, fabricated, top:[{centre, posterior}], ambiguous, cover, entropy_bits, confidence, claude, rescued_by_claude}` (404 in setup)
+- `POST /leak {items:[str]}` → `{matched_ids, fabricated, top:[{centre, posterior}], ambiguous, cover, entropy_bits, confidence, claude, rescued_by_claude, source, setter, clues, copy_match, copies, copy_note}` (404 in setup)
+  - `source`: `centre`, `centres` (two papers), `bank_or_centres` (three or more: collusion or a pre-seal leak), `setter` (mostly one setter's questions; points before sealing), `none`.
+  - `setter`: `{name, count, of, centre_chance, flagged}` for the setter with the most leaked questions (3+ lines).
+  - `clues`: which evidence was used: `questions`, `marks` (centre marks), `order` (question order; re-ranks only, never clears a centre), `copy`.
+  - `copy_match`: `{copy, kind, at, ip, ua, device, marks}` when the copy marks fit exactly one copy of the source centre's paper, else `null` with the reason in `copy_note`.
+- `GET /investigator/copies/{c}` → every registered copy of centre c's paper.
 - `GET /audit` (see admin)
 
 ## Static

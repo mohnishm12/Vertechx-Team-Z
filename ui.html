@@ -635,6 +635,15 @@ table.users{width:100%;border-collapse:collapse;font-size:15px}
 .paper li{counter-increment:q;display:grid;grid-template-columns:44px 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);font-size:16px}
 .paper li::before{content:counter(q);font-family:var(--mono);color:var(--muted);font-size:14px;padding-top:2px}
 .paper li:last-child{border-bottom:0}
+.paper{position:relative;overflow:hidden}
+.paper .wm{position:absolute;inset:0;pointer-events:none;user-select:none;display:flex;flex-wrap:wrap;gap:72px 64px;align-content:flex-start;
+  padding:24px;opacity:.1;font:600 13px var(--mono);color:var(--text);z-index:0}
+.wm span{transform:rotate(-24deg);white-space:nowrap}
+.paper header,.paper ol,.paper .row{position:relative;z-index:1}
+.ev{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:14px}
+.ev li{display:flex;gap:8px;align-items:baseline}.ev b{min-width:20px;font-family:var(--mono)}
+.cps{width:100%;border-collapse:collapse;font-size:13px}.cps th,.cps td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.cps tr.hit td{background:var(--accent-soft, rgb(29 59 139 / .08));font-weight:600}
 .sms-c .phone{width:100%;max-width:340px;margin:4px auto 0;border-radius:36px;padding:10px}
 .sms-c .phone-in{min-height:0;border-radius:28px}
 .sms-c .bubble{max-width:100%}
@@ -684,6 +693,11 @@ dialog .row{justify-content:flex-end;margin-top:10px}
   .slip .hex{font-size:13pt;letter-spacing:.06em;border:1px solid #000;padding:4mm;margin:2mm 0 6mm}
   .slip .sig{display:grid;grid-template-columns:1fr 1fr;gap:12mm;margin-top:16mm}
   .slip .sig div{border-top:1px solid #000;padding-top:2mm;font-size:10pt}
+  .slip ol{padding-left:8mm}.slip li{margin-bottom:3mm}
+  .slip .stamp{font:9pt var(--mono);margin-bottom:5mm}
+  .slip .foot{position:fixed;bottom:6mm;left:24mm;right:24mm;font:8pt var(--mono);border-top:1px solid #000;padding-top:1mm}
+  .slip .wm{position:absolute;inset:0;display:flex;flex-wrap:wrap;gap:30mm 24mm;align-content:flex-start;overflow:hidden;
+    opacity:.1;font:600 11pt var(--mono);pointer-events:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important}}
 
@@ -1389,6 +1403,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
       <p class="msg" data-verdict role="status" aria-live="polite"></p>
       <div class="results" data-bars></div>
       <div class="tiles" data-tiles hidden></div>
+      <div class="stack" data-forensics hidden></div>
     </form>
   </section>
   <section class="card" aria-labelledby="mpH">
@@ -1520,6 +1535,13 @@ $$("[data-show]").forEach(b => b.onclick = () => {
 /* bytes */
 const hex2b = x => { x = String(x).replace(/\s+/g, ""); if (x.length % 2 || /[^0-9a-f]/i.test(x)) throw new Error("not hex"); return Uint8Array.from(x.match(/../g) || [], y => parseInt(y, 16)); };
 const b2hex = b => [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+/* this browser's device id, recorded with every copy of a paper it opens or prints */
+const deviceId = () => { let d = localStorage.getItem("gp_device");
+  if (!/^[0-9a-f]{32}$/.test(d || "")) { d = b2hex(crypto.getRandomValues(new Uint8Array(16))); localStorage.setItem("gp_device", d); } return d; };
+/* copy marks: glue WORD JOINER (bit 0) / INVISIBLE SEPARATOR (bit 1) to the planned words (variants.apply_copy) */
+const applyCopy = (t, plan) => { const p = String(t).split(/( +)/);
+  for (const [i, sym] of plan || []) if (2 * i < p.length) p[2 * i] += (sym & 1 ? "\u2060" : "") + (sym & 2 ? "\u2063" : ""); return p.join(""); };
+const watermark = text => h("div", {class: "wm", "aria-hidden": "true"}, Array.from({length: 320}, () => h("span", null, text)));
 const b64 = s => Uint8Array.from(atob(String(s).replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 const cat = (...parts) => { const o = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o; };
 const sha256 = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
@@ -2465,7 +2487,7 @@ function applyLang(host) {
 }
 function deskCentre(host) {
   const q = s => $(s, host);
-  let C = S.me.centre, bundle = null, info = {offline: false, released: false, opened: false}, tok = null;
+  let C = S.me.centre, bundle = null, info = {offline: false, released: false, opened: false}, tok = null, base = null;
   const checks = $$("[data-checks] li", host);
   const mark = (i, ok) => checks[i] && (checks[i].className = ok ? "ok" : "no");
   applyLang(host);
@@ -2544,18 +2566,41 @@ function deskCentre(host) {
       let cred; try { cred = hex2b(credTxt); } catch { throw fail(L("The credential is 64 characters of 0-9 and a-f.", "क्रेडेंशियल 0-9 और a-f के 64 अक्षर का होता है।")); }
       if (cred.length !== 32) throw fail(L("The credential is 64 characters of 0-9 and a-f.", "क्रेडेंशियल 0-9 और a-f के 64 अक्षर का होता है।"));
       const qs = await openPaper(code, cred, b, st, C, mark);
-      showPaper(qs);
-      say(msg, L(`Opened in this browser: ${qs.length} questions. Your credential never left this device.`, `इस ब्राउज़र में खुला: ${qs.length} प्रश्न। आपका क्रेडेंशियल इस डिवाइस से बाहर नहीं गया।`), "ok");
+      base = qs;
+      let cp = null;  // register this screen as a numbered copy and add its own invisible marks
+      try { cp = await api("/centre/me/copy", {kind: "screen", device: deviceId()}); } catch {}
+      showPaper(cp ? qs.map((t, i) => applyCopy(t, cp.plan[i])) : qs, cp);
+      say(msg, (cp ? L(`Opened in this browser as copy ${cp.copy}: ${qs.length} questions. Your credential never left this device.`, `इस ब्राउज़र में प्रति ${cp.copy} के रूप में खुला: ${qs.length} प्रश्न। आपका क्रेडेंशियल इस डिवाइस से बाहर नहीं गया।`)
+        : L(`Opened in this browser: ${qs.length} questions. This device is offline, so the copy is not registered yet.`, `इस ब्राउज़र में खुला: ${qs.length} प्रश्न। यह डिवाइस ऑफ़लाइन है, इसलिए प्रति अभी दर्ज नहीं हुई।`)), "ok");
       toast(L("Paper opened", "पेपर खुल गया"));
-      api("/centre/me/opened", {}).then(() => { info.opened = true; paint(); }).catch(() => {});
+      if (cp) { info.opened = true; paint(); } else api("/centre/me/opened", {}).then(() => { info.opened = true; paint(); }).catch(() => {});
     } catch (e) { say(msg, e.message || nice(e), e.early ? "warn" : "bad"); }
   });
-  function showPaper(qs) {
-    const p = q("[data-paper]");
-    p.replaceChildren(h("header", null, h("h2", {id: "ppH"}, L(`Centre ${C} question paper`, `केंद्र ${C} प्रश्न पत्र`)), h("p", null, L(`${qs.length} questions. Opened ${new Date().toLocaleString()}. This copy carries this centre's invisible marks.`, `${qs.length} प्रश्न। ${new Date().toLocaleString()} को खोला गया। इस प्रति पर इस केंद्र के अदृश्य चिह्न हैं।`))),
+  function showPaper(qs, cp) {
+    const p = q("[data-paper]"), tag = cp ? `C${C} · ${L("copy", "प्रति")} ${cp.copy}` : `C${C}`;
+    const pbtn = h("button", {class: "btn btn-s", type: "button"}, L("Print this paper", "यह पेपर प्रिंट करें"));
+    pbtn.onclick = busy(pbtn, printPaper);
+    p.replaceChildren(watermark(tag), h("header", null, h("h2", {id: "ppH"}, L(`Centre ${C} question paper`, `केंद्र ${C} प्रश्न पत्र`)),
+      h("p", null, L(`${qs.length} questions. Opened ${new Date().toLocaleString()}${cp ? `, copy ${cp.copy} on device ${deviceId().slice(0, 8)}` : ""}. This copy carries this centre's invisible marks${cp ? " and its own copy marks" : ""}. Every print is a new numbered copy.`,
+        `${qs.length} प्रश्न। ${new Date().toLocaleString()} को खोला गया${cp ? `, प्रति ${cp.copy}, डिवाइस ${deviceId().slice(0, 8)}` : ""}। इस प्रति पर इस केंद्र के अदृश्य चिह्न हैं। हर प्रिंट एक नई क्रमांकित प्रति है।`))),
+      h("div", {class: "row"}, pbtn),
       h("ol", {lang: "en"}, qs.map(x => h("li", null, typeof x === "string" ? x : JSON.stringify(x)))));
     p.hidden = false;
     setTimeout(() => p.scrollIntoView({behavior: calm ? "auto" : "smooth", block: "start"}), 150);
+  }
+  async function printPaper() {
+    if (!base) return;
+    let cp = null;
+    try { cp = await api("/centre/me/copy", {kind: "print", device: deviceId()}); }
+    catch (e) { if (e.status === 429) return toast(L("Copy limit reached. Call the exam controller.", "प्रति सीमा पूरी। परीक्षा नियंत्रक को फ़ोन करें।")); }
+    const qs = cp ? base.map((t, i) => applyCopy(t, cp.plan[i])) : base;
+    const stamp = cp ? `Centre ${C} · copy ${cp.copy} · printed ${new Date(cp.at * 1000).toLocaleString()} · device ${deviceId().slice(0, 8)}`
+      : `Centre ${C} · unregistered copy (offline) · printed ${new Date().toLocaleString()}`;
+    $("#slip").replaceChildren(watermark(cp ? `C${C} · copy ${cp.copy}` : `C${C}`), h("h1", null, `Centre ${C} question paper`), h("p", {class: "stamp"}, stamp),
+      h("ol", {lang: "en"}, qs.map(x => h("li", null, String(x)))), h("p", {class: "foot"}, stamp));
+    toast(cp ? L(`Printing copy ${cp.copy}`, `प्रति ${cp.copy} प्रिंट हो रही है`) : L("Printing an unregistered copy", "अदर्ज प्रति प्रिंट हो रही है"));
+    window.print();
+    setTimeout(() => $("#slip").replaceChildren(), 500);
   }
   demoFill(host, "#cCred", "[data-umsg]", "cred_hex", L("Demo credential filled in. Press Unlock.", "डेमो क्रेडेंशियल भर दिया। अब खोलें दबाएँ।"));
   return paint;
@@ -2595,6 +2640,25 @@ async function openPaper(token, cred, bundle, st, myCentre, mark) {
 }
 
 /* ---------- investigator ---------- */
+/* the evidence behind a verdict: which clues were readable, the setter check, and every copy of the source paper */
+function paintForensics(box, r) {
+  const k = r.clues || {}, when = t => new Date(t * 1000).toLocaleString();
+  const row = (ok, name, note) => h("li", null, h("b", null, ok ? "✓" : "–"), h("span", null, h("strong", null, name), ` ${note}`));
+  const parts = [h("h3", null, "Evidence used"), h("ul", {class: "ev"},
+    row(k.questions, "Question set:", "which of the 3,000 questions leaked, and whose paper has them all."),
+    row(k.marks, "Centre marks:", k.marks ? "the invisible marks in the text match one centre." : "not needed, or not readable (retyped or photographed)."),
+    row(k.order, "Question order:", k.order ? `favours centre ${r.top[0].centre}: only its paper lists these questions in this order. A hint only, because lines can be reordered.` : "not used (fewer than 3 questions, or the order fits several papers)."),
+    row(k.copy, "Copy marks:", k.copy ? `match copy ${r.copy_match.copy} only (${r.copy_match.marks} marks).` : (r.copy_note || "only checked when one centre is the source.")),
+    r.setter ? row(r.setter.flagged, "Setter check:", r.setter.flagged ? `${r.setter.count} of ${r.setter.of} questions are by ${r.setter.name}: points before sealing.`
+      : `most from one setter: ${r.setter.count} of ${r.setter.of} (${r.setter.name}), normal for a centre leak.`) : null)];
+  if (r.copy_match) { const m = r.copy_match;
+    parts.push(h("p", {class: "msg ok"}, `Copy ${m.copy}: ${m.kind === "print" ? "printed" : "opened on screen"} ${when(m.at)}, device ${m.device.slice(0, 8) || "unknown"}, from ${m.ip}. Browser: ${m.ua.slice(0, 80) || "unknown"}.`)); }
+  if ((r.copies || []).length) parts.push(h("h3", null, `Every copy of centre ${r.top[0].centre}'s paper`),
+    h("table", {class: "cps"}, h("thead", null, h("tr", null, ["Copy", "Kind", "When", "Device", "From"].map(x => h("th", null, x)))),
+      h("tbody", null, r.copies.map(c => h("tr", {class: r.copy_match?.copy === c.copy ? "hit" : ""}, [String(c.copy), c.kind, when(c.at), c.device.slice(0, 8) || "-", c.ip].map(x => h("td", null, x)))))));
+  parts.push(h("p", {class: "help"}, "The marks name a copy of the paper, never a person. Match the copy's device and time with the centre's room records."));
+  box.replaceChildren(...parts); box.hidden = false;
+}
 function deskInvestigator(host) {
   const q = s => $(s, host), map = q("[data-map]");
   api("/centres").then(cs => {
@@ -2612,14 +2676,18 @@ function deskInvestigator(host) {
     catch (er) { btn.removeAttribute("aria-busy"); return say(v, er.status === 404 ? "No exam is sealed, so there is nothing to trace against." : nice(er), "bad"); }
     btn.removeAttribute("aria-busy");
     $$("i", map).forEach(i => i.classList.remove("suspect", "maybe"));
-    q("[data-bars]").replaceChildren(); q("[data-tiles]").hidden = true;
+    q("[data-bars]").replaceChildren(); q("[data-tiles]").hidden = true; q("[data-forensics]").hidden = true;
     const top = r.top || [], cover = r.cover || [], amb = r.ambiguous || [];
     if (!top.length) return say(v, `None of these match real exam questions${r.fabricated ? ` (${r.fabricated} look made up)` : ""}. No centre is named.`, "");
     const mixed = cover.length > 1, suspects = mixed ? cover : [top[0].centre];
     amb.forEach(c => map.children[c]?.classList.add("maybe"));
     suspects.forEach(c => { map.children[c]?.classList.remove("maybe"); map.children[c]?.classList.add("suspect"); });
     map.setAttribute("aria-label", `Map of centres. Source: ${suspects.map(c => "centre " + c).join(" and ")}.`);
-    let text = mixed ? `These came from ${cover.length} centres: ${cover.join(" and ")}.` : amb.length > 1 ? `Not certain: ${amb.length} centres fit. Most likely centre ${top[0].centre}.` : `Source: centre ${top[0].centre}.`;
+    const st = r.setter;
+    let text = r.source === "setter" ? `This looks like a leak from before sealing: ${st.count} of ${st.of} questions were written by ${st.name}. One centre's paper holds at most 6 questions by any one setter.`
+      : r.source === "bank_or_centres" ? `No single paper explains these: they span ${cover.length} centres' papers. Either several centres worked together or the question bank leaked before sealing.`
+      : mixed ? `These came from ${cover.length} centres: ${cover.join(" and ")}.` : amb.length > 1 ? `Not certain: ${amb.length} centres fit. Most likely centre ${top[0].centre}.` : `Source: centre ${top[0].centre}.`;
+    if (r.copy_match) text += ` Exact copy: copy ${r.copy_match.copy} (${r.copy_match.kind === "print" ? "printout" : "screen"}).`;
     if (r.fabricated) text += ` Ignored ${r.fabricated} made-up line${r.fabricated > 1 ? "s" : ""}.`;
     if (r.rescued_by_claude) text += ` A language model helped read ${r.rescued_by_claude} messy line${r.rescued_by_claude > 1 ? "s" : ""}.`;
     say(v, text, !mixed && (r.confidence ?? 1) < .9 ? "warn" : "ok");
@@ -2632,6 +2700,7 @@ function deskInvestigator(host) {
       mixed ? tile(`${cover.length} sources`, "a mixed leak, all named") : tile(`${conf}%`, "confidence in the top centre"),
       tile(`${bits.toFixed(1)} bits`, "spread of suspicion. 0 means one centre"));
     q("[data-tiles]").hidden = false;
+    paintForensics(q("[data-forensics]"), r);
     host.querySelector("[data-audit]")?.reloadAudit?.();
   };
 }

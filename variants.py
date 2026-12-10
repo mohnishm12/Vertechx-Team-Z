@@ -6,13 +6,17 @@ Channels (all positions HMAC-chosen per question, all symbols HMAC(secret, centr
   ws : single vs double space at 8 word gaps                                ->  8 bits  (dies if whitespace collapsed)
   syn: word-level synonym pick from a tiny table (needs table words in text) -> 1 bit per table word (survives retyping)
 apply_variant() whitespace-normalises its input (multi-line questions get flattened).
+
+Copy layer (added in the browser after unlock, one per screen or print): WORD JOINER / INVISIBLE SEPARATOR glued to 12
+HMAC-chosen words -> 24 bits per question, keyed on (centre, copy). It names the copy (device, time), not just the centre.
 """
 import functools, hashlib, hmac, math, re
 from difflib import SequenceMatcher
 import numpy as np
 
 ZW = "​‌‍"                  # symbols 1,2,3 (0 = nothing)
-ZW_ALL = ZW + "⁠﻿"               # everything we strip when canonicalising
+CP = "\u2060\u2063"           # copy-layer symbols: bit 0 = WORD JOINER, bit 1 = INVISIBLE SEPARATOR
+ZW_ALL = ZW + "\u2060\ufeff\u2061\u2062\u2063\u2064"   # everything we strip when canonicalising
 LAT, CYR = "aeocpxy", "аеосрху"
 L2C = {**dict(zip(LAT, CYR)), **dict(zip(LAT.upper(), CYR.upper()))}
 C2L = {v: k for k, v in L2C.items()}
@@ -21,7 +25,7 @@ SYN = dict([("calculate", "compute"), ("find", "determine"), ("show", "demonstra
             ("assume", "suppose"), ("given", "provided"), ("explain", "describe"), ("estimate", "approximate"),
             ("prove", "establish"), ("list", "enumerate"), ("choose", "select")])
 B2A, A2B = SYN, {v: k for k, v in SYN.items()}
-N_ZW, N_HG, N_WS = 8, 12, 8
+N_ZW, N_HG, N_WS, N_CP = 8, 12, 8, 12
 _P = re.compile(r"([^\w]*)(.*?)([^\w]*)", re.S)   # lead punctuation, core word, trailing punctuation
 
 
@@ -157,3 +161,41 @@ def mark_fit(text, secret, centre, question):
     ob, alive = _observe(text, cw, pl); cd = _codes(secret, centre, canon, pl)
     pairs = [(o, e) for ch in ob if alive[ch] for o, e in zip(ob[ch], cd[ch]) if o is not None]
     return sum(o == e for o, e in pairs), len(pairs)
+
+
+# ---------- copy layer: which screen or printout a leak came from ----------
+def _align(text, cw):
+    """Leaked words (raw, with invisible marks) and a map original word index -> leaked word index (difflib)."""
+    raw = [w for w in text.split() if _clean(w)]
+    at = {}
+    for _, i1, i2, j1, j2 in SequenceMatcher(None, cw, _canon_words(text), autojunk=False).get_opcodes():
+        if i2 - i1 == j2 - j1: at.update(zip(range(i1, i2), range(j1, j2)))
+    return raw, at
+
+def _copy_pos(secret, canon, n): return _pick(secret, canon, "cp", list(range(n)), min(N_CP, n))
+def _copy_syms(secret, centre, copy, canon, n): return [x % 4 for x in _hm(secret, "cpsym", centre, copy, canon)[:n]]
+
+def copy_plan(secret, centre, copy, question):
+    """[[word index, symbol 1-3], ...] the browser applies to this question for this copy. Positions are the same for every
+    centre and copy (the decoder must know where to look); the symbols need the secret, so nobody can forge another copy."""
+    cw = _canon_words(question); canon = " ".join(cw); pos = _copy_pos(secret, canon, len(cw))
+    return [[i, sym] for i, sym in zip(pos, _copy_syms(secret, centre, copy, canon, len(pos))) if sym]
+
+def apply_copy(text, plan):
+    """Python twin of the browser's applyCopy (tests and demo.py). Words are split on spaces, kept exactly."""
+    parts = re.split(r"( +)", text)
+    for i, sym in plan:
+        if 2 * i < len(parts): parts[2 * i] += (CP[0] if sym & 1 else "") + (CP[1] if sym & 2 else "")
+    return "".join(parts)
+
+def copy_fit(text, secret, centre, copy, question):
+    """(matching, readable, alive) for this copy's marks in a leaked line. alive=False: no copy marks at all (retyped,
+    photographed, or opened offline with no copy registered), so the line says nothing about the copy either way."""
+    cw = _canon_words(question); canon = " ".join(cw); pos = _copy_pos(secret, canon, len(cw))
+    syms = _copy_syms(secret, centre, copy, canon, len(pos)); raw, at = _align(text, cw)
+    alive = any(ch in text for ch in CP); right = seen = 0
+    if alive:
+        for i, sym in zip(pos, syms):
+            if i not in at: continue
+            w = raw[at[i]]; seen += 1; right += ((CP[0] in w) | ((CP[1] in w) << 1)) == sym
+    return right, seen, alive

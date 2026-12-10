@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from ghost import *
-from variants import apply_variant, combine_scores, decode_variant, mark_fit, normalise
+from variants import apply_variant, combine_scores, copy_fit, copy_plan, decode_variant, mark_fit, normalise, order_signature
 import auth, db, llm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -163,6 +163,7 @@ class NewUser(BaseModel): username: str = Field(max_length=32); password: str = 
 class Seal(BaseModel): release_at: int = Field(ge=0, le=2**32 - 1); bank_csv: str = Field("", max_length=1_900_000)
 class Bank(BaseModel): bank_csv: str = Field(min_length=1, max_length=1_900_000)
 class Confirm(BaseModel): confirm: str = Field(max_length=16)
+class CopyReq(BaseModel): kind: str = Field(pattern="^(screen|print)$"); device: str = Field("", pattern="^[0-9a-f]{0,32}$")
 
 # ---------- public ----------
 @app.get("/api/state")
@@ -363,7 +364,7 @@ def admin_archive(b: Confirm, request: Request):
     with db.tx() as t:
         eid = t.one("SELECT v FROM meta WHERE k='exam_id'")
         if not eid: raise HTTPException(404, "no exam sealed yet")
-        t.run("DELETE FROM approvals"); t.run("DELETE FROM opened")
+        t.run("DELETE FROM approvals"); t.run("DELETE FROM opened"); t.run("DELETE FROM copies")
         t.run("DELETE FROM meta WHERE k IN ('exam', 'exam_id', 'released', 'share1', 'share2', 'share3', 'share4', 'share5', 'sealed_at', 'demo_share1', 'demo_share2', 'demo_share3', 'demo_share4', 'demo_share5')")
         log.add({"e": "archived", "exam": json.loads(eid[0]), "by": a["username"]}, t)
     return dict(ok=True, phase="setup")
@@ -444,37 +445,110 @@ def centre_opened(request: Request):
             t.run("INSERT INTO opened (centre, at) VALUES (?, ?)", c, at); log.add({"e": "open", "c": c}, t)
     return dict(ok=True)
 
+MAX_COPIES = 50  # per centre per exam: enough for every screen and printout, small enough to stop spam
+
+@app.post("/centre/me/copy")
+def centre_copy(b: CopyReq, request: Request):
+    """Every screen view or printout of the opened paper is its own numbered copy: when, which device, from where.
+    Returns the invisible mark plan the browser adds to this copy, so a leak can name the copy, not only the centre."""
+    c = auth.need(request, "centre")["centre"]; e = exam()
+    if not released(): raise HTTPException(403, "not released")
+    at, ip, ua = now(), _ip(request), (request.headers.get("user-agent") or "")[:160]
+    with db.tx() as t:
+        n = t.one("SELECT COUNT(*) FROM copies WHERE centre=?", c)[0] + 1
+        if n > MAX_COPIES: raise HTTPException(429, "this centre has reached its copy limit; call the exam controller")
+        t.run("INSERT INTO copies (centre, copy, kind, at, ip, ua, device) VALUES (?, ?, ?, ?, ?, ?, ?)", c, n, b.kind, at, ip, ua, b.device)
+        if not t.one("SELECT 1 FROM opened WHERE centre=?", c):
+            t.run("INSERT INTO opened (centre, at) VALUES (?, ?)", c, at); log.add({"e": "open", "c": c}, t)
+        log.add({"e": "copy", "c": c, "n": n, "kind": b.kind, "device": b.device[:8], "from": ip}, t)
+    return dict(copy=n, kind=b.kind, at=at, plan=[copy_plan(e.vsecret, c, n, e.texts[q]) for q in e.papers[c]])
+
+def _copies(c):
+    return [dict(copy=r[0], kind=r[1], at=r[2], ip=r[3], ua=r[4], device=r[5])
+            for r in db.read("SELECT copy, kind, at, ip, ua, device FROM copies WHERE centre=? ORDER BY copy", c)]
+
 # ---------- investigator ----------
+@app.get("/investigator/copies/{c}")
+def investigator_copies(c: int, request: Request):
+    auth.need(request, "investigator"); _centre(c); exam()
+    return _copies(c)
+
+def _setter_check(e, ids, best, cover):
+    """Do the leaked questions all come from one setter? A centre's paper holds at most 6 of any setter's questions, so a
+    leak that is mostly one setter's work points to a leak before sealing, by or around that setter, not to a centre."""
+    if len(ids) < 3: return None
+    count = {}
+    for q in ids: s = e.bank[q]["setter"]; count[s] = count.get(s, 0) + 1
+    s, n = max(count.items(), key=lambda x: x[1]); k = len(ids)
+    name = next((q.get("setter_name") for q in e.bank if q["setter"] == s and q.get("setter_name")), f"setter {s}")
+    one_paper = len(cover) == 1 and n <= SETTER_CAP
+    p = 0.0
+    if one_paper:  # chance a centre leaking k random questions of its own paper would pick >= n from this setter
+        m = sum(e.bank[q]["setter"] == s for q in e.papers[best])
+        p = sum(math.comb(m, j) * math.comb(90 - m, k - j) for j in range(n, min(k, m) + 1)) / math.comb(90, k)
+    flagged = n >= 3 and n >= 0.8 * k and (not one_paper or p < 0.01)
+    return dict(name=name, count=n, of=k, centre_chance=round(p, 6), flagged=flagged)
+
 @app.post("/leak")
 def leak(b: Leak, request: Request):
     auth.need(request, "investigator"); e = exam(); texts = e.texts
-    matched, misses, marks = set(), [], []
-    for raw in (x[:500] for x in b.items):
+    matched, misses, marks, seq = set(), [], [], {}  # seq: bank id -> where it first appeared in the leak (order clue)
+    for pos, raw in enumerate(x[:500] for x in b.items):
         ids, _ = match_items(texts, [normalise(raw)])
-        if ids: matched.add(ids[0]); marks.append((raw, ids[0]))
-        else: misses.append(raw)
-    fixed, fab, rescued = llm.clean(misses), 0, 0  # Claude only rewrites lines we couldn't match; {} when off or failing
-    for i, raw in enumerate(misses):
+        if ids: matched.add(ids[0]); marks.append((raw, ids[0])); seq.setdefault(ids[0], pos)
+        else: misses.append((pos, raw))
+    fixed, fab, rescued = llm.clean([r for _, r in misses]), 0, 0  # Claude only rewrites lines we couldn't match; {} when off or failing
+    for i, (pos, raw) in enumerate(misses):
         ids = match_items(texts, [normalise(fixed[i])])[0] if i in fixed else []
-        if ids: matched.add(ids[0]); marks.append((raw, ids[0])); rescued += 1  # marks still read from the raw text
+        if ids: matched.add(ids[0]); marks.append((raw, ids[0])); seq.setdefault(ids[0], pos); rescued += 1  # marks still read from the raw text
         else: fab += 1
     ids = sorted(matched); a = attribute(e.M, ids, k=N_CENTRES)
-    post = dict(a["top"])
+    post = dict(a["top"]); clues = dict(questions=bool(ids), marks=False, order=False, copy=False); keep = set()
     def fits(centre):  # forged or damaged marks must not accuse anyone
         got = [mark_fit(raw, e.vsecret, centre, texts[q]) for raw, q in marks]
         right, seen = sum(g for g, _ in got), sum(n for _, n in got)
         return seen >= 8 and right >= 0.9 * seen
-    if a["ambiguous"] and len(a["cover"]) == 1 and any(fits(c) for c in a["ambiguous"]):  # break ties with the marks
-        score = dict.fromkeys(a["ambiguous"], 0.0)
-        for raw, q in marks:
-            for c, ll in decode_variant(raw, e.vsecret, a["ambiguous"], question=texts[q]).items(): score[c] += ll
-        post = combine_scores(post, score)
+    if a["ambiguous"] and len(a["cover"]) == 1:  # break ties among the centres whose papers fit
+        cands, score = a["ambiguous"], dict.fromkeys(a["ambiguous"], 0.0)
+        if any(fits(c) for c in cands):  # the centre's invisible marks
+            clues["marks"] = True
+            for raw, q in marks:
+                for c, ll in decode_variant(raw, e.vsecret, cands, question=texts[q]).items(): score[c] += ll
+        order = [q for q in sorted(seq, key=seq.get)]
+        if len(order) >= 3:  # question order: used only when exactly one candidate paper lists them in this order,
+            o = order_signature(e.papers, order, cands)  # so a leaker who shuffled the lines can't push the blame anywhere
+            full = math.comb(len(order), 2) * math.log(0.9 / 0.5)
+            if sum(o[c] >= full - 1e-9 for c in cands) == 1:
+                clues["order"] = True
+                for c in cands: score[c] += o[c]
+        if clues["marks"] or clues["order"]: post = combine_scores(post, score)
+        if clues["order"] and not clues["marks"]: keep = set(cands)  # order alone only re-ranks: lines can be reordered, so nobody is cleared by it
     ranked = sorted(post.items(), key=lambda x: -x[1])
     ent = -sum(p * math.log2(p) for _, p in ranked if p > 0)
-    if ranked: log.add({"e": "leak", "top": ranked[0][0], "items": len(b.items)})
+    best = ranked[0][0] if ranked else None
+    setter = _setter_check(e, ids, best, a["cover"]) if ranked else None
+    source = ("none" if not ranked else "setter" if setter and setter["flagged"] else "centre" if len(a["cover"]) == 1
+              else "centres" if len(a["cover"]) == 2 else "bank_or_centres")
+    copy_match, copies, copy_note = None, [], ""
+    if source == "centre":  # which screen or printout of that centre's paper
+        copies = _copies(best)
+        if not copies: copy_note = "no copies registered for this centre (not opened, or opened offline)"
+        elif not any(copy_fit(raw, e.vsecret, best, 1, texts[q])[2] for raw, q in marks):
+            copy_note = "the leak carries no copy marks (retyped, photographed or stripped); check the visible stamp on any photo"
+        else:
+            fit = []
+            for cp in copies:
+                got = [copy_fit(raw, e.vsecret, best, cp["copy"], texts[q]) for raw, q in marks]
+                right, seen = sum(g[0] for g in got), sum(g[1] for g in got)
+                if seen >= 8 and right >= 0.9 * seen: fit.append((cp, right, seen))
+            if len(fit) == 1:
+                cp, right, seen = fit[0]; copy_match = dict(cp, marks=f"{right} of {seen}"); clues["copy"] = True
+            else: copy_note = "copy marks found but they match no single copy (damaged or mixed)"
+    if ranked: log.add({"e": "leak", "top": best, "items": len(b.items), "source": source, "copy": copy_match["copy"] if copy_match else None})
     return dict(matched_ids=ids, fabricated=fab, top=[dict(centre=c, posterior=p) for c, p in ranked[:5]],
-                ambiguous=[c for c, p in ranked if p >= 0.1 * ranked[0][1]] if ranked else [], cover=a["cover"],
-                entropy_bits=ent, confidence=ranked[0][1] if ranked else 0.0, claude=llm.enabled(), rescued_by_claude=rescued)
+                ambiguous=[c for c, p in ranked if p >= 0.1 * ranked[0][1] or c in keep] if ranked else [], cover=a["cover"],
+                entropy_bits=ent, confidence=ranked[0][1] if ranked else 0.0, claude=llm.enabled(), rescued_by_claude=rescued,
+                source=source, setter=setter, clues=clues, copy_match=copy_match, copies=copies[-20:], copy_note=copy_note)
 
 @app.get("/audit")
 def audit(request: Request, offset: int = -1):

@@ -42,7 +42,7 @@ Open http://localhost:8000 and sign in as `admin` with that temporary password. 
 4. **Credentials.** The registrar looks up each centre's credential and hands it over offline (printed slip).
 5. **Release.** After the release time, 3 of the 5 trustees approve with their share. The third approval releases.
 6. **Open.** Each centre fetches the 105-byte release code (or gets it by SMS) and unlocks its paper in the browser with its credential.
-7. **Leaks.** The investigator pastes leaked lines and gets the source centre with a probability.
+7. **Leaks.** The investigator pastes leaked lines and gets the source centre with a probability, and, for a copy-paste leak, the exact screen or printout it came from (time, device, address).
 8. **Next exam.** Admin archives the exam; the audit log keeps going.
 
 On Vercel: set `GP_STATE_KEY`, `GP_ADMIN_PASSWORD` and `GP_HOSTS` (e.g. `*.vercel.app`), attach a Postgres database (`DATABASE_URL`), deploy. Every instance shares the same state.
@@ -72,7 +72,9 @@ That deletes those accounts and the buttons go away.
 | Release only at time T, 3 of 5 trustees | Shamir secret sharing. The server stores only hashes of the shares (`api.py`) |
 | Offline release payload ≤ 200 bytes | 105-byte signed token (`ghost.release_token`, `unlock.py`) |
 | Verifiable assignment | Merkle root over every sealed paper, checked by `unlock.py` and in the browser |
-| Leak attribution with uncertainty | Question-set overlap, hidden per-centre text marks, mixed-leak detection, "can't be sure" groups |
+| Leak attribution with uncertainty | Question-set overlap, hidden per-centre text marks, question order, mixed-leak detection, "can't be sure" groups |
+| Which copy, which device | Every screen view and printout is a numbered copy with its own hidden marks and a visible watermark; the open log keeps time, device and address |
+| Leaks before sealing | Setter check: a centre's paper holds at most 6 questions from any one setter, so a leak that is mostly one setter's work points before sealing |
 | Tamper-evident record | Hash-chained audit log in the database; its head is published in `/api/state` and in Ed25519-signed checkpoints (`/api/checkpoint`) |
 
 ## Optional: Claude for messy leaks
@@ -103,7 +105,7 @@ python demo.py
 - Whoever holds `GP_STATE_KEY` and the database, or the admin's session at the moment of sealing, can read every paper.
 - Until a trustee claims their key share, the server holds it (encrypted with `GP_STATE_KEY`).
 - If the server clock is wrong, release can happen early.
-- Nobody can stop a photo of an opened paper. Retyping strips the hidden marks; one retyped question still narrows it down to about 15 centres.
+- Nobody can stop a photo of an opened paper. Retyping strips the hidden marks; one retyped question still narrows it down to about 15 centres. A photo still shows the visible copy watermark.
 - We trace a copy of the paper, not a person.
 
 More in [THREAT_MODEL.md](THREAT_MODEL.md).
