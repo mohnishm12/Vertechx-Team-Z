@@ -252,10 +252,6 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 main{min-height:calc(100dvh - var(--top))}
 @media (prefers-reduced-motion:no-preference){.view:not([hidden]){animation:viewIn .42s var(--ease)}}
 @keyframes viewIn{from{opacity:0;transform:translateY(10px)}}
-@media (prefers-reduced-motion:no-preference){
-  .js .rv{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease);transition-delay:var(--dl,0ms)}
-  .js .rv.in{opacity:1;transform:none}
-}
 </style>
 <style>
 /* ============ landing ============ */
@@ -690,30 +686,68 @@ dialog .row{justify-content:flex-end;margin-top:10px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important}}
 
-/* ===== glass: frosted panels over a soft navy and brass field ===== */
-:root{--glass:rgb(255 255 255 / .42);--glass-hi:rgb(255 255 255 / .9);--glass-edge:rgb(255 255 255 / .75);--glass-shade:rgb(15 26 46 / .06);
-  --field-a:rgb(29 59 139 / .30);--field-b:rgb(176 138 62 / .28);--field-c:rgb(29 59 139 / .18)}
-[data-theme=dark]{--glass:rgb(20 30 54 / .42);--glass-hi:rgb(30 44 78 / .7);--glass-edge:rgb(160 185 255 / .16);--glass-shade:rgb(0 0 0 / .25);
-  --field-a:rgb(70 110 230 / .34);--field-b:rgb(217 185 110 / .16);--field-c:rgb(90 120 220 / .22)}
+/* ===== glass: frosted panels over a moving navy and brass field ===== */
+:root{--glass:rgb(255 255 255 / .26);--glass-hi:rgb(255 255 255 / .95);--glass-edge:rgb(255 255 255 / .7);--glass-shade:rgb(15 26 46 / .08);--sheen:rgb(255 255 255 / .55);--spot:rgb(255 255 255 / .5);
+  --field-a:rgb(29 59 139 / .55);--field-b:rgb(176 138 62 / .5);--field-c:rgb(29 59 139 / .4);--grain:.07;--sy:0;--mx:50%;--my:0%}
+[data-theme=dark]{--glass:rgb(18 28 52 / .30);--glass-hi:rgb(170 195 255 / .22);--glass-edge:rgb(170 195 255 / .22);--glass-shade:rgb(0 0 0 / .35);--sheen:rgb(170 195 255 / .14);--spot:rgb(143 176 255 / .16);
+  --field-a:rgb(70 110 230 / .55);--field-b:rgb(217 185 110 / .30);--field-c:rgb(90 120 220 / .38);--grain:.09}
 body{background:transparent}
-body::before{content:"";position:fixed;inset:-10vmax;z-index:-1;pointer-events:none;
+/* colour field: drifts slowly, and moves a little against the scroll (parallax) */
+body::before{content:"";position:fixed;inset:-14vmax;z-index:-2;pointer-events:none;will-change:transform;
+  transform:translate3d(0,calc(var(--sy) * -.12px),0);
   background:radial-gradient(38vmax 30vmax at 12% 8%,var(--field-a),transparent 70%),
              radial-gradient(34vmax 28vmax at 92% 22%,var(--field-b),transparent 70%),
              radial-gradient(44vmax 34vmax at 70% 96%,var(--field-c),transparent 70%),
-             radial-gradient(30vmax 26vmax at 6% 78%,var(--field-b),transparent 72%)}
+             radial-gradient(30vmax 26vmax at 6% 78%,var(--field-b),transparent 72%),
+             radial-gradient(26vmax 22vmax at 50% 50%,var(--field-c),transparent 70%),
+             radial-gradient(22vmax 18vmax at 64% 40%,var(--field-b),transparent 70%)}
+/* paper grain over everything: texture, and it stops the gradients banding */
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:var(--grain);mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.2 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E")}
+@media (prefers-reduced-motion:no-preference){body::before{animation:field 40s var(--ease-io) infinite alternate}}
+@keyframes field{50%{background-position:4vmax -3vmax,-5vmax 4vmax,3vmax 2vmax,-2vmax -4vmax,0 0,-4vmax 3vmax}to{background-position:-3vmax 4vmax,4vmax -2vmax,-4vmax -3vmax,3vmax 3vmax,0 0,5vmax -3vmax}}
 .card,.vault,.trace,.menu,dialog,.tkey,.input,.btn-s,.acct-b{background:var(--glass);
-  -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
-.card,.vault,.trace,.menu,dialog{border-color:var(--glass-edge);
-  box-shadow:0 18px 50px -22px rgb(10 20 50 / .35),inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-shade)}
-.card .card,.card .input,.card .btn-s,.card .tkey,.vault .tkey,.menu .btn-s{-webkit-backdrop-filter:none;backdrop-filter:none}
+  -webkit-backdrop-filter:blur(28px) saturate(190%);backdrop-filter:blur(28px) saturate(190%)}
+/* big panels: lit top-left edge, pointer spotlight, layered float shadow */
+.card,.vault,.trace,.menu,dialog{border:1px solid var(--glass-edge);
+  background:radial-gradient(420px circle at var(--mx) var(--my),var(--spot),transparent 60%),
+             linear-gradient(135deg,var(--sheen),transparent 38%),var(--glass);
+  box-shadow:0 30px 70px -30px rgb(10 20 50 / .45),0 2px 6px -2px rgb(10 20 50 / .12),inset 0 1px 0 var(--glass-hi),inset 1px 0 0 var(--glass-hi),inset 0 -1px 0 var(--glass-shade)}
+.top{background:color-mix(in srgb,var(--bg) 55%,transparent);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%)}
+.top.scrolled{box-shadow:0 10px 30px -18px rgb(10 20 50 / .35)}
+.card .card,.card .input,.card .btn-s,.card .tkey,.vault .tkey,.menu .btn-s,dialog .btn-s,dialog .card{-webkit-backdrop-filter:none;backdrop-filter:none}
+.card .card{background:linear-gradient(135deg,var(--sheen),transparent 45%),var(--glass)}
 .users th{background:var(--glass-hi)}
-dialog::backdrop{background:rgb(10 16 32 / .35);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-@media (hover:hover){.card{transition:transform var(--d3) var(--ease),box-shadow var(--d3) var(--ease)}}
+dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px) saturate(140%);backdrop-filter:blur(10px) saturate(140%)}
+/* scroll progress line under the header */
+.sprog{position:fixed;left:0;top:0;height:2px;width:100%;z-index:31;transform-origin:0 50%;transform:scaleX(var(--sp,0));pointer-events:none;
+  background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+@media (prefers-reduced-motion:no-preference){
+  @media (hover:hover){
+    .card,.vault,.trace{transition:transform .5s var(--ease),box-shadow .5s var(--ease)}
+    .bento .card:hover,.tilt:hover{transform:translateY(-4px)}
+    .tilt{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))}
+  }
+  /* reveal: rise, unblur, settle */
+  .js .rv{opacity:0;transform:translateY(34px) scale(.98);filter:blur(10px);transition:opacity .9s var(--ease),transform .9s var(--ease),filter .9s var(--ease);transition-delay:var(--dl,0ms)}
+  .js .rv.in{opacity:1;transform:none;filter:none}
+  .auth .card,#demoDlg[open]{animation:glassIn .8s var(--ease) both}
+}
+@keyframes glassIn{from{opacity:0;transform:translateY(24px) scale(.97);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}}
 @media (prefers-reduced-transparency:reduce){
-  body::before{display:none}
+  body::before,body::after{display:none}
   .card,.vault,.trace,.menu,dialog,.tkey,.input,.btn-s,.acct-b{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .card,.vault,.trace,.menu,dialog,.tkey,.input,.btn-s,.acct-b{background:var(--surface)}}
+/* demo accounts */
+.in-row{display:flex;gap:10px;flex-wrap:wrap}.in-row .btn{flex:1 1 140px}
+.demo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:16px}
+.demo-role{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px;border-radius:var(--r-lg);border:1px solid var(--glass-edge);
+  background:linear-gradient(135deg,var(--sheen),transparent 50%),var(--glass);color:var(--text);cursor:pointer;font:inherit;transition:transform .25s var(--ease),border-color .25s}
+.demo-role b{font-size:14.5px;font-weight:600}.demo-role span{font-size:12.5px;color:var(--muted);line-height:1.35}
+.demo-role:hover{transform:translateY(-2px);border-color:var(--accent)}.demo-role:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#demoDlg{width:min(620px,calc(100vw - 32px))}#demoDlg .dd{padding:26px}
+#demoDlg .dd-h{display:flex;justify-content:space-between;align-items:start;gap:12px}
 </style>
 </head>
 <body>
@@ -753,6 +787,7 @@ dialog::backdrop{background:rgb(10 16 32 / .35);-webkit-backdrop-filter:blur(6px
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
 </svg>
 
+<div class="sprog" id="sprog" aria-hidden="true"></div>
 <header class="top" id="top">
   <div class="wrap">
     <a class="brand" href="#/" aria-label="Ghost Paper home">
@@ -765,6 +800,7 @@ dialog::backdrop{background:rgb(10 16 32 / .35);-webkit-backdrop-filter:blur(6px
     <div class="hd-r">
       <a class="btn btn-g btn-sm hide-lg" id="hVerify" href="#/verify">Verify</a>
       <button class="iconbtn" id="hTheme" type="button" aria-label="Switch to dark theme"><svg class="i sun" aria-hidden="true"><use href="#i-moon"/></svg><svg class="i moon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+      <button class="btn btn-s btn-sm" id="hDemo" type="button" hidden>Demo</button>
       <a class="btn btn-ink btn-sm" id="hIn" href="#/signin">Sign in</a>
       <div class="acct" id="acct" hidden>
         <button class="acct-b" id="acctB" type="button" aria-expanded="false" aria-controls="acctM"><span class="ava" id="acctAva" aria-hidden="true"></span><span class="acct-t"><b id="whoName"></b><span id="whoRole"></span></span><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg><span class="sr">Account menu</span></button>
@@ -798,7 +834,7 @@ dialog::backdrop{background:rgb(10 16 32 / .35);-webkit-backdrop-filter:blur(6px
         </div>
         <p class="note"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Checks run in your own browser. No sign-in needed.</p>
       </div>
-      <section class="card status" aria-labelledby="stH">
+      <section class="card status tilt" aria-labelledby="stH">
         <div class="status-h">
           <h2 id="stH"><span class="live" aria-hidden="true"></span>Live exam status</h2>
           <span class="pill" id="stPhase">Loading</span>
@@ -1049,12 +1085,9 @@ dialog::backdrop{background:rgb(10 16 32 / .35);-webkit-backdrop-filter:blur(6px
           <span class="help" id="inCH">From the authenticator app you set up for this account.</span></div>
       </div></div>
       <p class="msg" id="inMsg" role="status" aria-live="polite"></p>
-      <button class="btn btn-p btn-lg" id="inBtn" type="submit">Sign in</button>
+      <div class="in-row"><button class="btn btn-p btn-lg" id="inBtn" type="submit">Sign in</button>
+        <button class="btn btn-s btn-lg" id="inDemo" type="button" hidden>Try a demo account</button></div>
     </form>
-    <div class="demo" id="demoW" hidden>
-      <p class="help">Test accounts for this trial. One tap signs you in.</p>
-      <div class="demo-list" id="demoList"></div>
-    </div>
     <p class="foot">Forgot your password or lost your authenticator? Your exam controller can reset the account.</p>
   </div>
 </div>
@@ -1138,6 +1171,12 @@ dialog::backdrop{background:rgb(10 16 32 / .35);-webkit-backdrop-filter:blur(6px
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="toasts" style="bottom:calc(70px + env(safe-area-inset-bottom))"><div class="toast bad" id="net" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Can't reach the server. Retrying.</div></div>
 
+<dialog id="demoDlg" aria-labelledby="demoH"><div class="dd">
+  <div class="dd-h"><div><h2 id="demoH">Try a demo account</h2>
+    <p class="help">Test accounts for this trial, all with one shared password. Pick a role and you are signed in.</p></div>
+    <button class="btn btn-g btn-sm" type="button" id="demoX">Close</button></div>
+  <div class="demo-grid" id="demoList"></div>
+</div></dialog>
 <dialog id="dlg" aria-labelledby="dlgH">
   <form method="dialog">
     <h2 id="dlgH"></h2><p id="dlgP"></p>
@@ -1495,13 +1534,27 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
   if (!localStorage.getItem("gp_theme")) { document.documentElement.dataset.theme = e.matches ? "dark" : "light"; paintTheme(); }
 });
 paintTheme();
-addEventListener("scroll", () => $("#top").classList.toggle("scrolled", scrollY > 8), {passive: true});
+{
+  const root = document.documentElement, bar = $("#sprog"); let tick = false;
+  const onScroll = () => { tick = false; const max = root.scrollHeight - innerHeight;
+    $("#top").classList.toggle("scrolled", scrollY > 8); bar.style.setProperty("--sp", max > 0 ? (scrollY / max).toFixed(4) : 0);
+    if (!calm) root.style.setProperty("--sy", Math.round(scrollY)); };
+  addEventListener("scroll", () => { if (!tick) { tick = true; requestAnimationFrame(onScroll); } }, {passive: true}); onScroll();
+  // glass follows the pointer: a soft spotlight inside the panel, and a slight tilt on .tilt panels
+  if (!calm && matchMedia("(hover:hover)").matches) addEventListener("pointermove", e => {
+    const el = e.target.closest?.(".card,.vault,.trace,dialog"); if (!el) return;
+    const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    el.style.setProperty("--mx", (x * 100).toFixed(1) + "%"); el.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+    if (el.classList.contains("tilt")) { el.style.setProperty("--ry", ((x - .5) * 6).toFixed(2) + "deg"); el.style.setProperty("--rx", ((.5 - y) * 6).toFixed(2) + "deg"); }
+  }, {passive: true});
+  addEventListener("pointerout", e => { const el = e.target.closest?.(".tilt"); if (el && !el.contains(e.relatedTarget)) { el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg"); } });
+}
 
 /* ---------- header, account menu, router ---------- */
 const initials = me => me.role === "centre" ? "C" : me.role === "trustee" ? "T" + (String(me.username).match(/\d+$/)?.[0] || "") : me.username.slice(0, 2).toUpperCase();
 function paintHeader() {
   const me = S.me;
-  $("#acct").hidden = !me; $("#hIn").hidden = !!me || S.route === "signin";
+  $("#acct").hidden = !me; $("#hIn").hidden = !!me || S.route === "signin"; $("#hDemo").hidden = !!me || !DEMO;
   $("#hVerify").hidden = S.route === "verify";
   $$("#nav a").forEach(a => a.toggleAttribute("aria-current", a.dataset.route === S.route) || a.removeAttribute("aria-current"));
   const cur = $("#nav a[data-route=verify]"); if (S.route === "verify") cur.setAttribute("aria-current", "page"); else cur.removeAttribute("aria-current");
@@ -1864,15 +1917,29 @@ $("#vsF").onsubmit = async e => {
 let needCode = false;
 function showCode(on) { needCode = on; $("#inCodeW").classList.toggle("open", on); $("#inC").disabled = !on; if (!on) $("#inC").value = ""; }
 function renderSignin() { say($("#inMsg"), S.note, ""); S.note = ""; loadDemo(); }
-let demoTried = false;
+let demoTried = false; var DEMO = null;  // var: paintHeader may read it before this line runs
+const DEMO_NOTE = {registrar: "Uploads the question bank", investigator: "Traces a leaked copy", trustee: "Holds one of five key shares", centre: "Opens the paper on exam day"};
 async function loadDemo() {  // shown only while the owner has demo sign-ins on (server answers 404 otherwise)
   if (demoTried) return; demoTried = true;
-  let d; try { d = await api("/auth/demo-accounts"); } catch { return; }
-  const label = n => n.startsWith("trustee") ? "Trustee " + n.slice(7) : n.startsWith("centre-") ? "Centre " + n.slice(7) : ROLE[n] || n;
-  $("#demoList").replaceChildren(...d.accounts.map(n => h("button", {class: "btn btn-s btn-sm", type: "button", onclick: () => {
-    if (needCode) showCode(false); $("#inU").value = n; $("#inP").value = d.password; $("#fIn").requestSubmit(); }}, label(n))));
-  $("#demoW").hidden = false;
+  try { DEMO = await api("/auth/demo-accounts"); } catch { return; }
+  const kind = n => n.startsWith("trustee") ? "trustee" : n.startsWith("centre-") ? "centre" : n;
+  const label = n => kind(n) === "trustee" ? "Trustee " + n.slice(7) : kind(n) === "centre" ? `Centre ${n.slice(7)}` : ROLE[n] || n;
+  const extra = n => n === "centre-0" ? " (offline, uses the SMS code)" : n === "centre-3" ? " (online)" : "";
+  $("#demoList").replaceChildren(...DEMO.accounts.map(n => h("button", {class: "demo-role", type: "button", onclick: () => demoIn(n)},
+    h("b", null, label(n)), h("span", null, (DEMO_NOTE[kind(n)] || "") + extra(n)))));
+  $("#inDemo").hidden = false; paintHeader();
 }
+function openDemo() { if (DEMO) $("#demoDlg").showModal(); }
+function demoIn(n) {
+  $("#demoDlg").close();
+  if (S.route !== "signin") location.hash = "#/signin";
+  if (needCode) showCode(false);
+  $("#inU").value = n; $("#inP").value = DEMO.password; $("#fIn").requestSubmit();
+}
+$("#inDemo").onclick = $("#hDemo").onclick = openDemo;
+$("#demoX").onclick = () => $("#demoDlg").close();
+$("#demoDlg").addEventListener("click", e => e.target.id === "demoDlg" && e.target.close());
+loadDemo();
 $("#inU").addEventListener("input", () => needCode && showCode(false));
 $("#inC").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) $("#fIn").requestSubmit(); });
 $("#fIn").onsubmit = async e => {
