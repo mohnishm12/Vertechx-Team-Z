@@ -1,6 +1,8 @@
+<img src="docs/logo.svg" width="72" alt="Ghost Paper logo">
+
 # Ghost Paper
 
-**Team Z · ASTRA 2026 · VertechX14**
+**Team Z · ASTRA 2026 · VertechX14** · live at https://ghost-paper.vercel.app
 
 Exam papers leak. Usually nobody finds out where from. We built Ghost Paper to fix both halves of that.
 
@@ -11,6 +13,14 @@ Exam papers leak. Usually nobody finds out where from. We built Ghost Paper to f
 - If questions leak, we trace them back to the centre they came from, and we say how sure we are.
 
 Backend is Python (FastAPI + `cryptography`). The frontend is a single HTML file, no build step.
+
+## What's in the app
+
+- One desk per role: exam controller (admin), registrar, five trustees, 500 centres and an investigator.
+- A public **Verify** page anyone can open without signing in. It checks a signed checkpoint of the audit log (with a fresh nonce, so it can't be a replay), the signed exam certificate, a centre's Merkle proof, and whether a trustee's key share is the one that was sealed. All of it runs in your own browser.
+- Two-step sign-in with any authenticator app (TOTP).
+- Light and dark themes, a frosted-glass look, and it works on a phone. Centre screens also come in Hindi.
+- The pitch deck lives in [`pitch/`](pitch/).
 
 ## Quick start
 
@@ -37,6 +47,23 @@ Open http://localhost:8000 and sign in as `admin` with that temporary password. 
 
 On Vercel: set `GP_STATE_KEY`, `GP_ADMIN_PASSWORD` and `GP_HOSTS` (e.g. `*.vercel.app`), attach a Postgres database (`DATABASE_URL`), deploy. Every instance shares the same state.
 
+## Trying it with demo accounts
+
+For a trial run you can switch on test accounts that all share one password:
+
+```powershell
+$env:GP_DEMO_PASSWORD = "pick-one-10-plus"
+python manage.py demo on
+```
+
+That creates `registrar`, `investigator`, `trustee1`..`trustee5`, `centre-0` (offline, opens with the SMS code) and `centre-3` (online), and adds a **Demo** button next to **Sign in**. One tap picks a role and signs you in. The password is shown to anyone who opens the site, so this is for demos only. When you're done:
+
+```powershell
+python manage.py demo off
+```
+
+That deletes those accounts and the buttons go away.
+
 ## How we meet the problem statement
 
 | Requirement | How |
@@ -46,7 +73,7 @@ On Vercel: set `GP_STATE_KEY`, `GP_ADMIN_PASSWORD` and `GP_HOSTS` (e.g. `*.verce
 | Offline release payload ≤ 200 bytes | 105-byte signed token (`ghost.release_token`, `unlock.py`) |
 | Verifiable assignment | Merkle root over every sealed paper, checked by `unlock.py` and in the browser |
 | Leak attribution with uncertainty | Question-set overlap, hidden per-centre text marks, mixed-leak detection, "can't be sure" groups |
-| Tamper-evident record | Hash-chained audit log in the database; its head is published in `/api/state` |
+| Tamper-evident record | Hash-chained audit log in the database; its head is published in `/api/state` and in Ed25519-signed checkpoints (`/api/checkpoint`) |
 
 ## Optional: Claude for messy leaks
 
@@ -65,9 +92,10 @@ $env:ANTHROPIC_API_KEY = "paste-your-key-here"   # this terminal only; never com
 ```powershell
 python -m pytest -q
 python pentest.py
+python demo.py
 ```
 
-`pentest.py` throws its attacks at the app as deployed. Every line should say HELD.
+`pentest.py` throws its attacks at the app as deployed. Every line should say HELD. `demo.py` runs the core (papers, sealing, release, leak tracing) end to end without a server and prints how well leaks are traced.
 
 ## What it can't do (yet)
 

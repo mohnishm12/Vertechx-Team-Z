@@ -4,9 +4,7 @@
 *.sealed
 .env
 .env*
-.env*
 .pytest_cache/
-.vercel
 .vercel
 __pycache__/
 pubkeys.json

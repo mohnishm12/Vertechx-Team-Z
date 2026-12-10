@@ -13,3 +13,5 @@ manage.py
 __pycache__
 .pytest_cache
 samples
+pitch
+docs

@@ -39,3 +39,9 @@ Question bank; per-centre papers (`make_papers`); master key (Shamir-split); per
 - Audit truncation is detectable only against a head and length that someone outside the server wrote down (`/state` publishes both).
 - Centres unlock with `unlock.py` and must get the Merkle root from outside the server.
 - Software cannot stop: photos or dictation after opening, colluding centres comparing copies, retyped leaks removing the marks. Attribution names a copy, never a person.
+
+## Later additions
+
+- The server now signs checkpoints of the audit log and an exam certificate with a stable Ed25519 key, and the public Verify page checks them in the browser. That makes truncating or rewriting the log detectable by anyone who pinned the key, not only by someone who wrote the head down. It still can't stop a server that refuses to answer.
+- Two-step sign-in (TOTP) is available for every account. The admin can clear it for a lost phone; the admin's own is cleared on the server with `python manage.py clearmfa admin`.
+- Demo mode (`python manage.py demo on`) publishes one shared password for nine accounts on purpose. Anyone can sign in as a trustee, registrar, investigator or centre while it is on. Never leave it on for a real exam.

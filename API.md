@@ -1,4 +1,4 @@
-# Ghost Paper API (v3)
+# Ghost Paper API
 
 All JSON. Same origin only. Every POST must send header `X-GP: 1` (CSRF guard). Session = HttpOnly, Secure (on https), SameSite=Strict cookie `gp_session`, 8 h.
 Errors: `{"detail": "..."}` with 400/401/403/404/409/413/422/429. Times are Unix seconds (real clock; no simulated clock).
@@ -28,9 +28,10 @@ Accounts are created only by the admin, with a temporary password; the user must
 - `POST /auth/logout` → clears cookie and ends every session of that user.
 - `GET /auth/me` → `{username, role, centre, must_change}` or 401.
 - `POST /auth/password {old, new}` → new must be 10+ chars and different; returns a fresh cookie.
+- `GET /auth/demo-accounts` → `{password, accounts:[...]}` only while the owner has demo sign-ins switched on (`python manage.py demo on`); 404 otherwise. The password here is public on purpose, so only use it on a trial deployment and run `python manage.py demo off` afterwards.
 
 ## Admin
-- `GET /admin/users` → `[{username, role, centre, last_login, must_change}]`
+- `GET /admin/users` → `[{username, role, centre, last_login, must_change, mfa}]`
 - `POST /admin/users {username, password}` → create, or reset an existing user's password (temporary, must change). Not for `admin` itself.
 - `POST /admin/users/{username}/delete` → remove an account (not `admin`).
 - `POST /admin/exam {release_at, bank_csv}` → seal a new exam (only in `setup`; release_at in the future). Uses the bank the registrar uploaded; `bank_csv` (header `topic,setter,difficulty,text`, 3000 rows) is optional and overrides it. 422 if neither. Takes ~10 s. Body up to 2 MB. Trustee accounts cannot be reset or deleted while an exam is sealed (409).
@@ -65,7 +66,7 @@ Accounts are created only by the admin, with a temporary password; the user must
 ## Static
 - `GET /` → the app. `GET /static/<file>` → fonts/images shipped with it (CSP allows `font-src 'self'`, `img-src 'self' data:`).
 
-## v4 additions (contract for the UI; backend in progress)
+## Transparency and two-step sign-in
 
 ### Public transparency (no sign-in)
 - `GET /api/checkpoint?nonce=<up to 64 lowercase hex>` → `{exam_id, audit_len, audit_head, merkle_root, release_time, at, nonce, log_pub, sig, message}`. Send a fresh random nonce to prove the answer is live, not replayed.
