@@ -2647,7 +2647,7 @@ function paintForensics(box, r) {
   const parts = [h("h3", null, "Evidence used"), h("ul", {class: "ev"},
     row(k.questions, "Question set:", "which of the 3,000 questions leaked, and whose paper has them all."),
     row(k.marks, "Centre marks:", k.marks ? "the invisible marks in the text match one centre." : "not needed, or not readable (retyped or photographed)."),
-    row(k.order, "Question order:", k.order ? `favours centre ${r.top[0].centre}: only its paper lists these questions in this order. A hint only, because lines can be reordered.` : "not used (fewer than 3 questions, or the order fits several papers)."),
+    row(k.order != null, "Question order:", k.order != null ? `only centre ${k.order}'s paper lists these questions in this order. A hint only: a leaker can reorder lines, so it never changes the ranking.` : "no hint (fewer than 3 questions, one centre already certain, or the order fits several papers)."),
     row(k.copy, "Copy marks:", k.copy ? `match copy ${r.copy_match.copy} only (${r.copy_match.marks} marks).` : (r.copy_note || "only checked when one centre is the source.")),
     r.setter ? row(r.setter.flagged, "Setter check:", r.setter.flagged ? `${r.setter.count} of ${r.setter.of} questions are by ${r.setter.name}: points before sealing.`
       : `most from one setter: ${r.setter.count} of ${r.setter.of} (${r.setter.name}), normal for a centre leak.`) : null)];

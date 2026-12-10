@@ -473,21 +473,16 @@ def investigator_copies(c: int, request: Request):
     auth.need(request, "investigator"); _centre(c); exam()
     return _copies(c)
 
-def _setter_check(e, ids, best, cover):
+def _setter_check(e, ids, cover):
     """Do the leaked questions all come from one setter? A centre's paper holds at most 6 of any setter's questions, so a
-    leak that is mostly one setter's work points to a leak before sealing, by or around that setter, not to a centre."""
+    leak that is mostly one setter's work AND that no single paper explains points before sealing, to that setter.
+    If one paper does explain it, the centre stays the suspect: a centre leaker can pick one setter's questions on purpose."""
     if len(ids) < 3: return None
     count = {}
     for q in ids: s = e.bank[q]["setter"]; count[s] = count.get(s, 0) + 1
     s, n = max(count.items(), key=lambda x: x[1]); k = len(ids)
     name = next((q.get("setter_name") for q in e.bank if q["setter"] == s and q.get("setter_name")), f"setter {s}")
-    one_paper = len(cover) == 1 and n <= SETTER_CAP
-    p = 0.0
-    if one_paper:  # chance a centre leaking k random questions of its own paper would pick >= n from this setter
-        m = sum(e.bank[q]["setter"] == s for q in e.papers[best])
-        p = sum(math.comb(m, j) * math.comb(90 - m, k - j) for j in range(n, min(k, m) + 1)) / math.comb(90, k)
-    flagged = n >= 3 and n >= 0.8 * k and (not one_paper or p < 0.01)
-    return dict(name=name, count=n, of=k, centre_chance=round(p, 6), flagged=flagged)
+    return dict(name=name, count=n, of=k, flagged=n >= 3 and n >= 0.8 * k and len(cover) > 1)
 
 @app.post("/leak")
 def leak(b: Leak, request: Request):
@@ -503,7 +498,7 @@ def leak(b: Leak, request: Request):
         if ids: matched.add(ids[0]); marks.append((raw, ids[0])); seq.setdefault(ids[0], pos); rescued += 1  # marks still read from the raw text
         else: fab += 1
     ids = sorted(matched); a = attribute(e.M, ids, k=N_CENTRES)
-    post = dict(a["top"]); clues = dict(questions=bool(ids), marks=False, order=False, copy=False); keep = set()
+    post = dict(a["top"]); clues = dict(questions=bool(ids), marks=False, order=None, copy=False)
     def fits(centre):  # forged or damaged marks must not accuse anyone
         got = [mark_fit(raw, e.vsecret, centre, texts[q]) for raw, q in marks]
         right, seen = sum(g for g, _ in got), sum(n for _, n in got)
@@ -514,19 +509,17 @@ def leak(b: Leak, request: Request):
             clues["marks"] = True
             for raw, q in marks:
                 for c, ll in decode_variant(raw, e.vsecret, cands, question=texts[q]).items(): score[c] += ll
-        order = [q for q in sorted(seq, key=seq.get)]
-        if len(order) >= 3:  # question order: used only when exactly one candidate paper lists them in this order,
-            o = order_signature(e.papers, order, cands)  # so a leaker who shuffled the lines can't push the blame anywhere
+        if clues["marks"]: post = combine_scores(post, score)
+        order = sorted(seq, key=seq.get)
+        if len(order) >= 3:  # question order: shown as a hint only. The leaker controls line order, so letting it move the
+            o = order_signature(e.papers, order, cands)  # ranking would let them sort lines like a rival's paper to frame it
             full = math.comb(len(order), 2) * math.log(0.9 / 0.5)
-            if sum(o[c] >= full - 1e-9 for c in cands) == 1:
-                clues["order"] = True
-                for c in cands: score[c] += o[c]
-        if clues["marks"] or clues["order"]: post = combine_scores(post, score)
-        if clues["order"] and not clues["marks"]: keep = set(cands)  # order alone only re-ranks: lines can be reordered, so nobody is cleared by it
+            fit = [c for c in cands if o[c] >= full - 1e-9]
+            if len(fit) == 1: clues["order"] = fit[0]
     ranked = sorted(post.items(), key=lambda x: -x[1])
     ent = -sum(p * math.log2(p) for _, p in ranked if p > 0)
     best = ranked[0][0] if ranked else None
-    setter = _setter_check(e, ids, best, a["cover"]) if ranked else None
+    setter = _setter_check(e, ids, a["cover"]) if ranked else None
     source = ("none" if not ranked else "setter" if setter and setter["flagged"] else "centre" if len(a["cover"]) == 1
               else "centres" if len(a["cover"]) == 2 else "bank_or_centres")
     copy_match, copies, copy_note = None, [], ""
@@ -546,7 +539,7 @@ def leak(b: Leak, request: Request):
             else: copy_note = "copy marks found but they match no single copy (damaged or mixed)"
     if ranked: log.add({"e": "leak", "top": best, "items": len(b.items), "source": source, "copy": copy_match["copy"] if copy_match else None})
     return dict(matched_ids=ids, fabricated=fab, top=[dict(centre=c, posterior=p) for c, p in ranked[:5]],
-                ambiguous=[c for c, p in ranked if p >= 0.1 * ranked[0][1] or c in keep] if ranked else [], cover=a["cover"],
+                ambiguous=[c for c, p in ranked if p >= 0.1 * ranked[0][1]] if ranked else [], cover=a["cover"],
                 entropy_bits=ent, confidence=ranked[0][1] if ranked else 0.0, claude=llm.enabled(), rescued_by_claude=rescued,
                 source=source, setter=setter, clues=clues, copy_match=copy_match, copies=copies[-20:], copy_note=copy_note)
 

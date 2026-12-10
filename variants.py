@@ -188,11 +188,16 @@ def apply_copy(text, plan):
         if 2 * i < len(parts): parts[2 * i] += (CP[0] if sym & 1 else "") + (CP[1] if sym & 2 else "")
     return "".join(parts)
 
+@functools.lru_cache(maxsize=4096)  # ponytail: one alignment per leaked line, reused for every candidate copy
+def _copy_read(text, secret, question):
+    cw = _canon_words(question); canon = " ".join(cw)
+    return (canon, _copy_pos(secret, canon, len(cw))) + _align(text, cw)
+
 def copy_fit(text, secret, centre, copy, question):
     """(matching, readable, alive) for this copy's marks in a leaked line. alive=False: no copy marks at all (retyped,
     photographed, or opened offline with no copy registered), so the line says nothing about the copy either way."""
-    cw = _canon_words(question); canon = " ".join(cw); pos = _copy_pos(secret, canon, len(cw))
-    syms = _copy_syms(secret, centre, copy, canon, len(pos)); raw, at = _align(text, cw)
+    canon, pos, raw, at = _copy_read(text, secret, question)
+    syms = _copy_syms(secret, centre, copy, canon, len(pos))
     alive = any(ch in text for ch in CP); right = seen = 0
     if alive:
         for i, sym in zip(pos, syms):

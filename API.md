@@ -64,8 +64,8 @@ Accounts are created only by the admin, with a temporary password; the user must
 ## Investigator
 - `POST /leak {items:[str]}` → `{matched_ids, fabricated, top:[{centre, posterior}], ambiguous, cover, entropy_bits, confidence, claude, rescued_by_claude, source, setter, clues, copy_match, copies, copy_note}` (404 in setup)
   - `source`: `centre`, `centres` (two papers), `bank_or_centres` (three or more: collusion or a pre-seal leak), `setter` (mostly one setter's questions; points before sealing), `none`.
-  - `setter`: `{name, count, of, centre_chance, flagged}` for the setter with the most leaked questions (3+ lines).
-  - `clues`: which evidence was used: `questions`, `marks` (centre marks), `order` (question order; re-ranks only, never clears a centre), `copy`.
+  - `setter`: `{name, count, of, flagged}` for the setter with the most leaked questions (3+ lines). Flagged only when no single paper explains the leak.
+  - `clues`: which evidence was used: `questions`, `marks` (centre marks), `order` (the one candidate centre whose paper lists the lines in this order, or `null`; a hint only, it never moves the ranking because a leaker controls line order), `copy`.
   - `copy_match`: `{copy, kind, at, ip, ua, device, marks}` when the copy marks fit exactly one copy of the source centre's paper, else `null` with the reason in `copy_note`.
 - `GET /investigator/copies/{c}` → every registered copy of centre c's paper.
 - `GET /audit` (see admin)

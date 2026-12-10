@@ -387,20 +387,27 @@ def test_whole_bank_leak_is_not_pinned_on_one_centre():
     r = _inv().post("/leak", json={"items": [E.texts[q] for q in qs]}).json()
     assert r["source"] == "bank_or_centres" and len(r["cover"]) >= 3 and r["copy_match"] is None
 
-def test_order_clue_reranks_but_never_clears_a_centre():
-    rnd = random.Random(11)
-    for _ in range(4000):  # find 3 questions shared by several papers where only one paper has them in this order
-        cen = rnd.randrange(500); qs = rnd.sample(E.papers[cen], 3); qs.sort(key=E.papers[cen].index)
-        a = api.attribute(E.M, sorted(qs), k=500)
+def test_order_is_a_hint_and_cannot_frame_a_rival():
+    rnd = random.Random(7)
+    for _ in range(20000):  # 3 questions shared by several papers; sort them like a rival paper (an attack we found)
+        x = rnd.randrange(500); qs = rnd.sample(E.papers[x], 3); a = api.attribute(E.M, sorted(qs), k=500)
         if len(a["ambiguous"]) < 2: continue
-        sig = api.order_signature(E.papers, qs, a["ambiguous"]); full = 3 * api.math.log(1.8)
-        if sum(v >= full - 1e-9 for v in sig.values()) == 1: break
+        y = next((c for c in a["ambiguous"] if c != x), None); order = sorted(qs, key=E.papers[y].index)
+        sig = api.order_signature(E.papers, order, a["ambiguous"]); full = 3 * api.math.log(1.8)
+        if [c for c in a["ambiguous"] if sig[c] >= full - 1e-9] == [y]: break
     else: pytest.skip("no ambiguous triple found")
-    r = _inv().post("/leak", json={"items": [E.texts[q] for q in qs]}).json()  # bank text: no marks, so only set + order
-    assert r["clues"]["order"] and not r["clues"]["marks"] and r["top"][0]["centre"] == cen
-    assert set(a["ambiguous"]) <= set(r["ambiguous"])  # still "can't be sure": nobody cleared by order alone
-    rev = _inv().post("/leak", json={"items": [E.texts[q] for q in reversed(qs)]}).json()
-    assert cen in rev["ambiguous"]
+    plain = _inv().post("/leak", json={"items": [E.texts[q] for q in sorted(qs)]}).json()
+    framed = _inv().post("/leak", json={"items": [E.texts[q] for q in order]}).json()
+    assert framed["clues"]["order"] == y  # shown as a hint
+    assert framed["top"] == plain["top"] and framed["ambiguous"] == plain["ambiguous"]  # but the ranking does not move
+
+def test_centre_cannot_pass_its_leak_off_as_a_setter_leak():
+    by = {}
+    for q in E.papers[200]: by.setdefault(E.bank[q]["setter"], []).append(q)
+    qs = max(by.values(), key=len)  # a centre leaks only one setter's questions from its own paper (an attack we found)
+    for items in ([api.apply_variant(E.texts[q], 200, E.vsecret) for q in qs], [E.texts[q] for q in qs]):
+        r = _inv().post("/leak", json={"items": items}).json()
+        assert r["source"] == "centre" and r["top"][0]["centre"] == 200 and not r["setter"]["flagged"]
 
 def test_zz_archive_back_to_setup():  # last: changes the exam
     assert ADMIN.post("/admin/exam/archive", json={"confirm": "yes"}).status_code == 422

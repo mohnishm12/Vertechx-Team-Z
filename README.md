@@ -72,9 +72,9 @@ That deletes those accounts and the buttons go away.
 | Release only at time T, 3 of 5 trustees | Shamir secret sharing. The server stores only hashes of the shares (`api.py`) |
 | Offline release payload ≤ 200 bytes | 105-byte signed token (`ghost.release_token`, `unlock.py`) |
 | Verifiable assignment | Merkle root over every sealed paper, checked by `unlock.py` and in the browser |
-| Leak attribution with uncertainty | Question-set overlap, hidden per-centre text marks, question order, mixed-leak detection, "can't be sure" groups |
+| Leak attribution with uncertainty | Question-set overlap, hidden per-centre text marks, mixed-leak detection, "can't be sure" groups |
 | Which copy, which device | Every screen view and printout is a numbered copy with its own hidden marks and a visible watermark; the open log keeps time, device and address |
-| Leaks before sealing | Setter check: a centre's paper holds at most 6 questions from any one setter, so a leak that is mostly one setter's work points before sealing |
+| Leaks before sealing | Setter check: a centre's paper holds at most 6 questions from any one setter, so a leak that is mostly one setter's work, and that no single paper explains, points before sealing |
 | Tamper-evident record | Hash-chained audit log in the database; its head is published in `/api/state` and in Ed25519-signed checkpoints (`/api/checkpoint`) |
 
 ## Optional: Claude for messy leaks
@@ -107,6 +107,7 @@ python demo.py
 - If the server clock is wrong, release can happen early.
 - Nobody can stop a photo of an opened paper. Retyping strips the hidden marks; one retyped question still narrows it down to about 15 centres. A photo still shows the visible copy watermark.
 - We trace a copy of the paper, not a person.
+- Copy marks are added in the centre's browser, so someone with developer tools can take text without them. They still carry the centre's marks (added before sealing), and photos still show the watermark. The device id is what the browser reports, not proof of a person.
 
 More in [THREAT_MODEL.md](THREAT_MODEL.md).
 
