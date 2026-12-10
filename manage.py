@@ -16,7 +16,7 @@ if __name__ == "__main__":
         auth.mfa_clear(sys.argv[2].lower()); print("two-step sign-in cleared; the account is signed out everywhere")
     elif sys.argv[1:2] == ["demo"] and sys.argv[2:3] in (["on"], ["off"]):  # test accounts with one shared, published password
 
-        names = ["registrar", "investigator"] + [f"trustee{i}" for i in range(1, 6)] + ["centre-0", "centre-3"]
+        names = ["controller", "registrar", "investigator"] + [f"trustee{i}" for i in range(1, 6)] + ["centre-0", "centre-3"]
         if sys.argv[2] == "off":
             with db.tx() as t:
                 for n in names: t.run("DELETE FROM users WHERE username=?", n); t.run("DELETE FROM mfa WHERE username=?", n)

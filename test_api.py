@@ -43,10 +43,18 @@ REG = who("registrar")
 assert who("investigator").post("/registrar/bank", json={"bank_csv": BANK}).status_code == 403
 assert ADMIN.post("/registrar/bank", json={"bank_csv": BANK}).status_code == 403
 assert REG.post("/registrar/bank", json={"bank_csv": "topic,setter,difficulty,text\nx,y,zz,q\n"}).status_code == 422
+old = REG.post("/registrar/bank", json={"bank_csv": _bank_csv()}).json()  # a first upload the registrar then replaces
 up = REG.post("/registrar/bank", json={"bank_csv": BANK}).json()
 assert up["questions"] == 3000 and up["by"] == "registrar" and ADMIN.get("/registrar/bank").json()["sha256"] == up["sha256"]
 assert BANK.split("\n")[1] not in str(api.db.read("SELECT v FROM meta"))  # stored encrypted
-assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600}).json()["phase"] == "sealed"
+# the controller's brief: the bank's shape and the fairness rule, never a question
+brief = ADMIN.get("/registrar/bank").json()
+assert sum(brief["difficulty"]) == 3000 and brief["per_paper"] == 90 and brief["setter_cap"] == 6 and len(brief["target"]) == 3
+assert not any(line.split(",")[-1] in str(brief) for line in BANK.split("\n")[1:50])
+# sealing is bound to the brief the controller approved: a swapped or unreviewed bank is refused
+assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600}).status_code == 409
+assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600, "bank_sha": old["sha256"]}).status_code == 409
+assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 3600, "bank_sha": up["sha256"]}).json()["phase"] == "sealed"
 assert REG.get("/registrar/bank").json() == {} and api.db.get("bank_pending") is None  # bank now lives only in the sealed exam
 assert REG.post("/registrar/bank", json={"bank_csv": BANK}).status_code == 409  # locked while sealed
 assert ADMIN.post("/admin/exam", json={"release_at": CLOCK[0] + 7200, "bank_csv": BANK}).status_code == 409  # one exam at a time
@@ -408,6 +416,19 @@ def test_centre_cannot_pass_its_leak_off_as_a_setter_leak():
     for items in ([api.apply_variant(E.texts[q], 200, E.vsecret) for q in qs], [E.texts[q] for q in qs]):
         r = _inv().post("/leak", json={"items": items}).json()
         assert r["source"] == "centre" and r["top"][0]["centre"] == 200 and not r["setter"]["flagged"]
+
+def test_demo_controller_cannot_touch_real_accounts():
+    api.db.put("demo_logins", {"password": "demo-pass-123", "accounts": ["controller", "centre-7"]})
+    try:
+        auth.add_user("controller", "demo-pass-123"); ctl = who("controller", "demo-pass-123")
+        assert ctl.get("/auth/me").json()["role"] == "admin" and ctl.get("/admin/users").status_code == 200
+        assert ctl.post("/admin/users", json={"username": "centre-7", "password": TEMP}).status_code == 200
+        for u in ("investigator", "registrar", "trustee1"):
+            assert ctl.post("/admin/users", json={"username": u, "password": TEMP}).status_code == 403
+            assert ctl.post(f"/admin/users/{u}/delete").status_code == 403
+            assert ctl.post(f"/admin/users/{u}/mfa/clear").status_code == 403
+    finally:
+        with api.db.tx() as t: t.run("DELETE FROM users WHERE username IN ('controller', 'centre-7')"); t.run("DELETE FROM meta WHERE k='demo_logins'")
 
 def test_zz_archive_back_to_setup():  # last: changes the exam
     assert ADMIN.post("/admin/exam/archive", json={"confirm": "yes"}).status_code == 422

@@ -16,7 +16,7 @@ Backend is Python (FastAPI + `cryptography`). The frontend is a single HTML file
 
 ## What's in the app
 
-- One desk per role: exam controller (admin), registrar, five trustees, 500 centres and an investigator.
+- One desk per role: Chief Controller (admin), registrar, five trustees, 500 centres and an investigator.
 - A public **Verify** page anyone can open without signing in. It checks a signed checkpoint of the audit log (with a fresh nonce, so it can't be a replay), the signed exam certificate, a centre's Merkle proof, and whether a trustee's key share is the one that was sealed. All of it runs in your own browser.
 - Two-step sign-in with any authenticator app (TOTP).
 - Light and dark themes, a frosted-glass look, and it works on a phone. Centre screens also come in Hindi.

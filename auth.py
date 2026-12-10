@@ -96,6 +96,7 @@ def role_of(username):
     m = re.fullmatch(r"centre-(\d{1,3})", username)
     if m and 0 <= int(m.group(1)) < 500: return "centre", int(m.group(1))
     if username in ("admin", "registrar", "investigator"): return username, None
+    if username == "controller": return "admin", None  # demo exam controller (manage.py demo on); real admin stays "admin"
     raise ValueError("unknown account name")
 
 def add_user(username, pw, must_change=False, t=None):

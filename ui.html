@@ -176,6 +176,7 @@ textarea.input{min-height:120px;resize:vertical;line-height:1.5}
 .pw{position:relative}
 .pw .input{padding-right:80px}
 .pw .btn{position:absolute;right:4px;top:4px;min-height:38px}
+.h3{font-size:16px;font-weight:600;margin:6px 0 0}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer;min-height:44px;padding-top:10px}
 .check input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent);flex:none}
 input[type=file].input{padding:8px;cursor:pointer}
@@ -918,7 +919,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
         <p class="intro rv">The paper key is split with Shamir secret sharing and then thrown away. Each role sees only its own piece, and the server keeps only hashes of the shares.</p>
         <div class="roles rv">
           <div><span class="ri"><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg></span><div><b>Question setters</b><p>Write the bank. No setter sees a whole paper.</p></div></div>
-          <div><span class="ri"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span><div><b>Exam controller</b><p>Seals the exam. The master key is discarded at sealing.</p></div></div>
+          <div><span class="ri"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span><div><b>Chief Controller</b><p>Seals the exam. The master key is discarded at sealing.</p></div></div>
           <div><span class="ri"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg></span><div><b>Five trustees</b><p>Each claims one share, once. Approvals count only after the release time.</p></div></div>
           <div><span class="ri"><svg class="i" aria-hidden="true"><use href="#i-building"/></svg></span><div><b>Exam centre</b><p>Its credential opens one paper: its own.</p></div></div>
         </div>
@@ -1032,7 +1033,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
   <section class="cta">
     <div class="wrap">
       <div class="card rv" style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;padding:28px 28px">
-        <div><h2 style="font-size:20px">Exam staff sign in here</h2><p class="sub" style="margin-top:4px">Use the account your exam controller created for you.</p></div>
+        <div><h2 style="font-size:20px">Exam staff sign in here</h2><p class="sub" style="margin-top:4px">Use the account your Chief Controller created for you.</p></div>
         <a class="btn btn-ink" href="#/signin">Sign in <svg class="i arr" aria-hidden="true"><use href="#i-arrow"/></svg></a>
       </div>
     </div>
@@ -1089,7 +1090,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
   <div class="card">
     <div class="mark"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></div>
     <h1 tabindex="-1">Sign in</h1>
-    <p class="sub">Use the account your exam controller set up for you.</p>
+    <p class="sub">Use the account your Chief Controller set up for you.</p>
     <form id="fIn" novalidate>
       <div class="field"><label for="inU">Username</label>
         <input class="input" id="inU" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
@@ -1105,7 +1106,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
       <div class="in-row"><button class="btn btn-p btn-lg" id="inBtn" type="submit">Sign in</button>
         <button class="btn btn-s btn-lg" id="inDemo" type="button" hidden>Try a demo account</button></div>
     </form>
-    <p class="foot">Forgot your password or lost your authenticator? Your exam controller can reset the account.</p>
+    <p class="foot">Forgot your password or lost your authenticator? Your Chief Controller can reset the account.</p>
   </div>
 </div>
 
@@ -1222,7 +1223,14 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
   <section class="card" aria-labelledby="exH">
     <div class="card-h"><h2 id="exH"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span>Exam</h2></div>
     <div data-setup class="stack">
-      <p class="sub">No exam is sealed. Choose when papers may open, then seal. Sealing builds and encrypts every centre's paper.</p>
+      <p class="sub">No exam is sealed. Review the registrar's brief, approve it, then seal and set the release time.</p>
+      <div class="stack" data-brief hidden>
+        <h3 class="h3">1. Review the brief</h3>
+        <p class="help">You see the bank's shape and the fairness rule, never a question. Nobody reads a whole paper before exam day, the Chief Controller included.</p>
+        <dl class="kv" data-briefkv></dl>
+        <label class="check"><input type="checkbox" data-briefok> I reviewed this brief and approve this question bank.</label>
+        <h3 class="h3">2. Seal and schedule</h3>
+      </div>
       <form class="stack" data-seal novalidate>
         <div class="field"><label for="exAt">Release date and time</label>
           <input class="input" id="exAt" type="datetime-local" required aria-describedby="exAtH"><span class="help" id="exAtH">Your local time. Trustees can approve only after this moment.</span></div>
@@ -1230,11 +1238,12 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
           <input class="input" id="exCsv" type="file" accept=".csv,text/csv" aria-describedby="exCsvH"><span class="help" id="exCsvH" data-exbank>Waiting for the registrar to upload it. Or attach the CSV here (topic,setter,difficulty,text, 3,000 rows, up to 2 MB).</span></div>
         <div class="prog" data-prog hidden></div>
         <p class="msg" data-sealmsg role="status" aria-live="polite"></p>
-        <div><button class="btn btn-p" type="submit" data-sealbtn>Seal exam</button></div>
+        <div><button class="btn btn-p" type="submit" data-sealbtn>Seal and schedule</button></div>
       </form>
     </div>
     <div data-sealed class="stack" hidden>
       <dl class="kv" data-examkv></dl>
+      <dl class="kv" data-fairkv aria-label="Fairness across all papers"></dl>
     </div>
   </section>
   <section class="card danger" aria-labelledby="arH" data-archive hidden>
@@ -1278,10 +1287,10 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
   <section class="card stats span2" aria-label="Your status" data-stats></section>
   <section class="card" aria-labelledby="shH">
     <div class="card-h"><h2 id="shH"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg></span>Your key share</h2><span class="pill" data-shpill></span></div>
-    <div class="stack" data-none><p class="sub">No exam is sealed yet. Your share becomes available after the exam controller seals an exam.</p></div>
+    <div class="stack" data-none><p class="sub">No exam is sealed yet. Your share becomes available after the Chief Controller seals an exam.</p></div>
     <div class="stack" data-claim hidden>
       <div class="banner" role="note"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><div><b>It is shown once. Then the server deletes it.</b>
-        <ul><li>Nobody can show it again or recover it, including the exam controller.</li><li>Save it offline: a printed copy or a USB drive kept apart from this computer.</li><li>You need it at release time to approve.</li></ul></div></div>
+        <ul><li>Nobody can show it again or recover it, including the Chief Controller.</li><li>Save it offline: a printed copy or a USB drive kept apart from this computer.</li><li>You need it at release time to approve.</li></ul></div></div>
       <label class="check"><input type="checkbox" data-ready> I am ready to store it safely right now.</label>
       <div><button class="btn btn-p" type="button" data-claimbtn disabled>Reveal my key share</button></div>
       <p class="msg" data-claimmsg role="status" aria-live="polite"></p>
@@ -1312,7 +1321,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
   <section class="card" aria-labelledby="rbH">
     <div class="card-h"><h2 id="rbH"><span class="ic"><svg class="i" aria-hidden="true"><use href="#i-bank"/></svg></span>Question bank</h2><span class="pill" data-bstat>Checking</span></div>
     <form class="stack" data-bform novalidate>
-      <p class="sub" data-bsub>Upload the question bank before the exam is sealed. It is checked, encrypted and kept until the exam controller seals. Uploading again replaces it.</p>
+      <p class="sub" data-bsub>Upload the question bank before the exam is sealed. It is checked, encrypted and kept until the Chief Controller seals. Uploading again replaces it.</p>
       <dl class="kv" data-binfo hidden></dl>
       <div class="field"><label for="rbF">Question bank file</label>
         <input class="input" id="rbF" type="file" accept=".csv,text/csv" aria-describedby="rbFH"><span class="help" id="rbFH">CSV with header topic,setter,difficulty,text and 3,000 rows, up to 2 MB.</span></div>
@@ -1422,7 +1431,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const S = {state: null, flow: null, me: null, route: "", skew: 0, onTick: null, note: ""};
 // ponytail: DOM replaceChildren prints null as the text "null"; skip empty kids everywhere instead of at 36 call sites
 { const rc = Element.prototype.replaceChildren; Element.prototype.replaceChildren = function (...k) { return rc.apply(this, k.flat().filter(x => x != null && x !== false)); }; }
-const ROLE = {admin: "Exam controller", trustee: "Trustee", registrar: "Registrar", centre: "Exam centre", investigator: "Investigator"};
+const ROLE = {admin: "Chief Controller", trustee: "Trustee", registrar: "Registrar", centre: "Exam centre", investigator: "Investigator"};
 const fmt = n => typeof n === "number" ? n.toLocaleString("en-IN") : (n ?? "-");
 
 /* tiny DOM builder: every string goes in as text, never as HTML */
@@ -1760,7 +1769,7 @@ function paintClock() {
     el.setAttribute("aria-label", `Opens in ${fmtDur(t - nowS())}`);
     $("#stClockL").textContent = "Papers open in";
   }
-  $("#stRel").textContent = t ? `Release time ${fmtTime(t)}` : "The exam controller sets the release time when sealing.";
+  $("#stRel").textContent = t ? `Release time ${fmtTime(t)}` : "The Chief Controller sets the release time when sealing.";
 }
 function paintStatus() {
   const s = S.state; if (!s) return;
@@ -1945,12 +1954,12 @@ let needCode = false;
 function showCode(on) { needCode = on; $("#inCodeW").classList.toggle("open", on); $("#inC").disabled = !on; if (!on) $("#inC").value = ""; }
 function renderSignin() { say($("#inMsg"), S.note, ""); S.note = ""; loadDemo(); }
 let demoTried = false; var DEMO = null, demoReady;  // var: paintHeader may read it before this line runs
-const DEMO_NOTE = {registrar: "Uploads the question bank", investigator: "Traces a leaked copy", trustee: "Holds one of five key shares", centre: "Opens the paper on exam day"};
+const DEMO_NOTE = {admin: "Reviews the brief, seals and schedules", registrar: "Uploads the question bank", investigator: "Traces a leaked copy", trustee: "Holds one of five key shares", centre: "Opens the paper on exam day"};
 async function loadDemo() {  // shown only while the owner has demo sign-ins on (server answers 404 otherwise)
   if (demoTried) return; demoTried = true;
   try { DEMO = await api("/auth/demo-accounts"); } catch { return; }
-  const kind = n => n.startsWith("trustee") ? "trustee" : n.startsWith("centre-") ? "centre" : n;
-  const label = n => kind(n) === "trustee" ? "Trustee " + n.slice(7) : kind(n) === "centre" ? `Centre ${n.slice(7)}` : ROLE[n] || n;
+  const kind = n => n.startsWith("trustee") ? "trustee" : n.startsWith("centre-") ? "centre" : n === "controller" ? "admin" : n;
+  const label = n => kind(n) === "trustee" ? "Trustee " + n.slice(7) : kind(n) === "centre" ? `Centre ${n.slice(7)}` : ROLE[kind(n)] || n;
   const extra = n => n === "centre-0" ? " (offline, uses the SMS code)" : n === "centre-3" ? " (online)" : "";
   $("#demoList").replaceChildren(...DEMO.accounts.map(n => h("button", {class: "demo-role", type: "button", onclick: () => demoIn(n)},
     h("b", null, label(n)), h("span", null, (DEMO_NOTE[kind(n)] || "") + extra(n)))));
@@ -2161,7 +2170,7 @@ function qrSvg(text) {
 /* ================= APP ================= */
 const trusteeNo = me => +(String(me.username).match(/(\d+)$/)?.[1] || 0);
 const DESK = {
-  admin: () => ["Exam controller", "Control room", deskAdmin, "two"],
+  admin: () => ["Chief Controller", "Control room", deskAdmin, "two"],
   trustee: me => [`Trustee ${trusteeNo(me)}`, "Release approval", deskTrustee, "two"],
   registrar: () => ["Registrar", "Question bank and credentials", deskRegistrar, "two"],
   centre: me => ["Exam centre", `Centre ${me.centre ?? ""}`, deskCentre, "two"],
@@ -2236,11 +2245,23 @@ function deskAdmin(host) {
     if (ph !== "setup") {
       q("[data-examkv]").replaceChildren(...[["Status", h("span", {class: "pill " + (PHASE[ph][1] || "acc")}, PHASE[ph][0])], ["Release time", fmtTime(relT(s))], ["Papers", fmt(s.papers)], ["Questions in bank", fmt(s.questions)],
         ["Approvals", `${nApp(s)} of 3 needed`], ["Merkle root", copyBtn(s.merkle_root, short(s.merkle_root), "Merkle root")]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v))));
+      api("/fairness").then(fr => q("[data-fairkv]").replaceChildren(...fr.map((x, i) => h("div", null, h("dt", null, `Fairness, ${["weak", "average", "strong"][i]} student`),
+        h("dd", null, `${x.min.toFixed(2)} to ${x.max.toFixed(2)} expected marks across all papers`))))).catch(() => {});
     }
   };
   let bankInfo = {};
   const loadBank = async () => {
     bankInfo = await api("/registrar/bank").catch(() => ({}));
+    const bk = bankInfo, has = !!(bk.questions && bk.target);
+    q("[data-brief]").hidden = !has; q("[data-briefok]").checked = false;
+    if (has) {
+      const lv = ["weak", "average", "strong"];
+      q("[data-briefkv]").replaceChildren(...[["Uploaded by", `${bk.by}, ${fmtTime(bk.at)}`], ["Questions", `${fmt(bk.questions)} from ${bk.setters} setters in ${bk.topics} topics`],
+        ["Difficulty 1 to 5", bk.difficulty.map(fmt).join(" · ")], ["Papers to build", `${fmt(bk.papers)}, one per centre, all different`],
+        ["Each paper", `${bk.per_paper} questions, ${bk.per_topic} per topic, at most ${bk.setter_cap} from one setter`],
+        ["Fairness rule", `every paper within ±${bk.tolerance} marks of ${bk.target.map((t, i) => `${t} (${lv[i]})`).join(", ")}`],
+        ["Bank fingerprint", copyBtn(bk.sha256, short(bk.sha256), "Bank fingerprint")]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v))));
+    }
     q("[data-exbank]").textContent = bankInfo.questions
       ? `Uploaded by ${bankInfo.by} on ${fmtTime(bankInfo.at)}: ${fmt(bankInfo.questions)} questions. Sealing uses it. Attach a file only to replace it.`
       : "Waiting for the registrar to upload it. Or attach the CSV here (topic,setter,difficulty,text, 3,000 rows, up to 2 MB).";
@@ -2254,6 +2275,8 @@ function deskAdmin(host) {
     if (t <= nowS() + 60) return say(msg, "The release time must be in the future.", "bad");
     const body = {release_at: t}, file = q("#exCsv").files[0];
     if (!file && !bankInfo.questions) return say(msg, "No question bank yet. Ask the registrar to upload it, or attach the CSV.", "bad");
+    if (!file && !q("[data-briefok]").checked) return say(msg, "Review the brief and tick the approval box first.", "bad");
+    if (!file) body.bank_sha = bankInfo.sha256;
     if (file) {
       if (file.size > 2 * 1024 * 1024) return say(msg, "That file is over 2 MB.", "bad");
       const txt = await readFile(file).catch(() => null);
@@ -2265,7 +2288,7 @@ function deskAdmin(host) {
     if (!await confirmBox("Seal this exam?", `Papers for every centre will be built and encrypted now. They can open after ${fmtTime(t)}, once three trustees approve.`, "Seal exam")) return;
     btn.setAttribute("aria-busy", "true"); q("[data-prog]").hidden = false; say(msg, "Sealing papers. This takes about ten seconds.", "");
     try { await api("/admin/exam", body); await loadState(); say(msg, ""); lastPhase = null; await paint(); toast("Exam sealed"); host.querySelector("[data-audit]")?.reloadAudit?.(); }
-    catch (er) { say(msg, nice(er), "bad"); }
+    catch (er) { say(msg, nice(er), "bad"); if (er.status === 409) loadBank(); }
     finally { btn.removeAttribute("aria-busy"); q("[data-prog]").hidden = true; }
   };
   const arIn = q("#arIn"); arIn.oninput = () => q("[data-arbtn]").disabled = arIn.value.trim() !== "ARCHIVE";
@@ -2383,7 +2406,7 @@ function deskTrustee(host) {
       q("[data-share]").textContent = group(shownShare, 8);
       q("[data-claim]").hidden = true; q("[data-shown]").hidden = false; setPill(q("[data-shpill]"), "Shown once", "bad");
       q("[data-dl]").focus();
-    } catch (er) { say(q("[data-claimmsg]"), er.status === 410 ? "This share was already claimed. If that was not you, tell the exam controller now." : nice(er), "bad"); await loadMe(); paint(); }
+    } catch (er) { say(q("[data-claimmsg]"), er.status === 410 ? "This share was already claimed. If that was not you, tell the Chief Controller now." : nice(er), "bad"); await loadMe(); paint(); }
   });
   q("[data-dl]").onclick = () => { download(`ghost-paper-trustee${mine}-share.txt`,
     `# Ghost Paper trustee key share\n# Trustee ${mine}\n# Exam fingerprint ${S.state?.merkle_root || ""}\n# Keep offline. Anyone with three shares can open the papers.\n${shownShare}\n`); toast("Share file downloaded"); };
@@ -2430,7 +2453,7 @@ function deskRegistrar(host) {
     if (b.questions) q("[data-binfo]").replaceChildren(...[["Questions", fmt(b.questions)], ["Topics", fmt(b.topics)], ["Setters", fmt(b.setters)],
       ["Uploaded", `${fmtTime(b.at)} by ${b.by}`], ["Fingerprint", short(b.sha256)]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v))));
     q("[data-bsub]").textContent = sealed ? "The exam is sealed, so the bank is locked inside it. You can upload a new one after the exam is archived."
-      : "Upload the question bank before the exam is sealed. It is checked, encrypted and kept until the exam controller seals. Uploading again replaces it.";
+      : "Upload the question bank before the exam is sealed. It is checked, encrypted and kept until the Chief Controller seals. Uploading again replaces it.";
     q("#rbF").disabled = q("[data-bbtn]").disabled = sealed;
   };
   paintBank();
@@ -2444,7 +2467,7 @@ function deskRegistrar(host) {
     const head = txt.replace(/^﻿/, "").split(/\r?\n/, 1)[0].trim().toLowerCase().replace(/\s/g, "");
     if (head !== "topic,setter,difficulty,text") return say(msg, "The first line must be: topic,setter,difficulty,text", "bad");
     btn.setAttribute("aria-busy", "true"); say(msg, "Checking and encrypting the bank.", "");
-    try { const r = await api("/registrar/bank", {bank_csv: txt}); q("#rbF").value = ""; say(msg, `Uploaded ${fmt(r.questions)} questions. The exam controller can seal now.`, "ok"); toast("Question bank uploaded"); await paintBank(); }
+    try { const r = await api("/registrar/bank", {bank_csv: txt}); q("#rbF").value = ""; say(msg, `Uploaded ${fmt(r.questions)} questions. The Chief Controller can seal now.`, "ok"); toast("Question bank uploaded"); await paintBank(); }
     catch (er) { say(msg, nice(er), "bad"); }
     finally { btn.removeAttribute("aria-busy"); }
   };
@@ -2534,7 +2557,7 @@ function deskCentre(host) {
       let node = await sha256(cat([0, C >> 8, C & 255], hex2b(b.sealed_hex)));
       for (const s of b.proof) { const sib = hex2b(s.sibling); node = await sha256(cat([1], s.right ? sib : node, s.right ? node : sib)); }
       const ok = b2hex(node) === st.merkle_root;
-      say(msg, ok ? L("Verified in your browser: this is the original sealed paper for your centre.", "आपके ब्राउज़र में जाँचा गया: यह आपके केंद्र का मूल सील पेपर है।") : L("This bundle does not match the published fingerprint. Do not use it. Call the exam controller.", "यह बंडल प्रकाशित फ़िंगरप्रिंट से मेल नहीं खाता। इसका उपयोग न करें। परीक्षा नियंत्रक को फ़ोन करें।"), ok ? "ok" : "bad");
+      say(msg, ok ? L("Verified in your browser: this is the original sealed paper for your centre.", "आपके ब्राउज़र में जाँचा गया: यह आपके केंद्र का मूल सील पेपर है।") : L("This bundle does not match the published fingerprint. Do not use it. Call the Chief Controller.", "यह बंडल प्रकाशित फ़िंगरप्रिंट से मेल नहीं खाता। इसका उपयोग न करें। परीक्षा नियंत्रक को फ़ोन करें।"), ok ? "ok" : "bad");
       q("[data-vroot]").textContent = L(`Compare with the published notice: ${st.merkle_root}`, `प्रकाशित सूचना से मिलाएँ: ${st.merkle_root}`);
     } catch (e) { say(msg, e.status === 404 ? L("No exam is sealed yet.", "अभी कोई परीक्षा सील नहीं है।") : nice(e), "bad"); }
   });
@@ -2592,7 +2615,7 @@ function deskCentre(host) {
     if (!base) return;
     let cp = null;
     try { cp = await api("/centre/me/copy", {kind: "print", device: deviceId()}); }
-    catch (e) { if (e.status === 429) return toast(L("Copy limit reached. Call the exam controller.", "प्रति सीमा पूरी। परीक्षा नियंत्रक को फ़ोन करें।")); }
+    catch (e) { if (e.status === 429) return toast(L("Copy limit reached. Call the Chief Controller.", "प्रति सीमा पूरी। परीक्षा नियंत्रक को फ़ोन करें।")); }
     const qs = cp ? base.map((t, i) => applyCopy(t, cp.plan[i])) : base;
     const stamp = cp ? `Centre ${C} · copy ${cp.copy} · printed ${new Date(cp.at * 1000).toLocaleString()} · device ${deviceId().slice(0, 8)}`
       : `Centre ${C} · unregistered copy (offline) · printed ${new Date().toLocaleString()}`;

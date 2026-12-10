@@ -28,14 +28,14 @@ Accounts are created only by the admin, with a temporary password; the user must
 - `POST /auth/logout` → clears cookie and ends every session of that user.
 - `GET /auth/me` → `{username, role, centre, must_change}` or 401.
 - `POST /auth/password {old, new}` → new must be 10+ chars and different; returns a fresh cookie.
-- `GET /auth/demo-accounts` → `{password, accounts:[...]}` only while the owner has demo sign-ins switched on (`python manage.py demo on`); 404 otherwise. The password here is public on purpose, so only use it on a trial deployment and run `python manage.py demo off` afterwards.
+- `GET /auth/demo-accounts` → `{password, accounts:[...]}` only while the owner has demo sign-ins switched on (`python manage.py demo on`); 404 otherwise. Includes `controller`, a demo Chief Controller (admin role) that can manage demo accounts only (403 on real ones). The password here is public on purpose, so only use it on a trial deployment and run `python manage.py demo off` afterwards.
 - `GET /demo/secret` (signed in as a demo trustee or demo centre, demo mode on) → `{share_hex}` or `{cred_hex}` for the one-tap **Paste demo share** / **Paste demo credential** buttons. 404 for real accounts and when demo mode is off; 403 for other roles.
 
 ## Admin
 - `GET /admin/users` → `[{username, role, centre, last_login, must_change, mfa}]`
 - `POST /admin/users {username, password}` → create, or reset an existing user's password (temporary, must change). Not for `admin` itself.
 - `POST /admin/users/{username}/delete` → remove an account (not `admin`).
-- `POST /admin/exam {release_at, bank_csv}` → seal a new exam (only in `setup`; release_at in the future). Uses the bank the registrar uploaded; `bank_csv` (header `topic,setter,difficulty,text`, 3000 rows) is optional and overrides it. 422 if neither. Takes ~10 s. Body up to 2 MB. Trustee accounts cannot be reset or deleted while an exam is sealed (409).
+- `POST /admin/exam {release_at, bank_sha, bank_csv}` → seal a new exam (only in `setup`; release_at in the future). Uses the bank the registrar uploaded, and only if `bank_sha` equals the `sha256` in the brief the admin approved (409 if the registrar replaced the bank since); `bank_csv` (header `topic,setter,difficulty,text`, 3000 rows) is optional and overrides it. 422 if neither. Takes ~10 s. Body up to 2 MB. Trustee accounts cannot be reset or deleted while an exam is sealed (409).
 - `POST /admin/exam/archive {confirm: "ARCHIVE"}` → back to `setup`.
 - `GET /audit?offset=-1` (also investigator) → `{valid, head, total, offset, milestones, entries:[{event, hash}]}`
 
@@ -45,7 +45,7 @@ Accounts are created only by the admin, with a temporary password; the user must
 - `POST /trustee/approve {share_hex}` → `{approvals}`. 403 before release time, 401 wrong share. Third valid approval releases.
 
 ## Registrar
-- `POST /registrar/bank {bank_csv}` → `{questions, topics, setters, sha256, by, at}`. Only in `setup` (409 once sealed). Validated, stored encrypted, replaces any earlier upload; deleted when the exam is sealed (it then lives only inside the sealed exam). Body up to 2 MB.
+- `POST /registrar/bank {bank_csv}` → the brief: `{questions, topics, setters, sha256, by, at, difficulty:[count per level 1-5], papers, per_paper, per_topic, setter_cap, target:[expected marks for a weak, average, strong student], tolerance}`. Never question text. Only in `setup` (409 once sealed). Validated, stored encrypted, replaces any earlier upload; deleted when the exam is sealed (it then lives only inside the sealed exam). Body up to 2 MB.
 - `GET /registrar/bank` (registrar or admin) → same info, or `{}` if nothing is waiting.
 - `GET /registrar/credential/{c}` → `{centre, cred_hex}` (audit-logged).
 

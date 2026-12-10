@@ -160,7 +160,9 @@ class PwOnly(BaseModel): password: str = Field(max_length=200)
 class Pw(BaseModel): old: str = Field(max_length=200); new: str = Field(max_length=200)
 class Leak(BaseModel): items: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=200)
 class NewUser(BaseModel): username: str = Field(max_length=32); password: str = Field(max_length=200)
-class Seal(BaseModel): release_at: int = Field(ge=0, le=2**32 - 1); bank_csv: str = Field("", max_length=1_900_000)
+class Seal(BaseModel):
+    release_at: int = Field(ge=0, le=2**32 - 1); bank_csv: str = Field("", max_length=1_900_000)
+    bank_sha: str = Field("", pattern="^[0-9a-f]{0,64}$")  # the registrar's bank the admin approved from the brief
 class Bank(BaseModel): bank_csv: str = Field(min_length=1, max_length=1_900_000)
 class Confirm(BaseModel): confirm: str = Field(max_length=16)
 class CopyReq(BaseModel): kind: str = Field(pattern="^(screen|print)$"); device: str = Field("", pattern="^[0-9a-f]{0,32}$")
@@ -292,6 +294,7 @@ def admin_clear_mfa(name: str, request: Request):
     """Lost phone. Allowed even for a frozen trustee: it hands over nothing (password and key share are untouched)."""
     a = auth.need(request, "admin")
     if name == "admin": raise HTTPException(403, "clear the admin's two-step from the server: python manage.py clearmfa admin")
+    _demo_admin_limit(a, name)
     auth.mfa_clear(name); log.add({"e": "mfa_cleared", "u": name, "by": a["username"]}); return dict(ok=True)
 
 @app.post("/auth/password")
@@ -311,10 +314,15 @@ def admin_users(request: Request):
 def admin_add_user(b: NewUser, request: Request):
     a = auth.need(request, "admin"); name = b.username.strip().lower()
     if name == "admin": raise HTTPException(403, "change your own password from your account")
+    _demo_admin_limit(a, name)
     _trustee_frozen(name)
     try: auth.add_user(name, b.password, must_change=True)
     except ValueError as err: raise HTTPException(422, str(err))
     log.add({"e": "user_set", "u": name, "by": a["username"]}); return dict(ok=True, username=name)
+
+def _demo_admin_limit(a, name):
+    """The demo controller's password is published, so it may touch demo accounts only, never real ones."""
+    if _demo_user(a) and name not in db.get("demo_logins")["accounts"]: raise HTTPException(403, "the demo controller can manage demo accounts only")
 
 def _trustee_frozen(name):
     """While an exam is sealed nobody, admin included, may reset or replace a trustee: that would hand over their key share."""
@@ -325,6 +333,7 @@ def _trustee_frozen(name):
 def admin_delete_user(name: str, request: Request):
     a = auth.need(request, "admin")
     if name == "admin": raise HTTPException(403, "the admin account can't be deleted")
+    _demo_admin_limit(a, name)
     _trustee_frozen(name)
     with db.tx() as t:
         if not t.one("SELECT 1 FROM users WHERE username=?", name): raise HTTPException(404, "no such user")
@@ -343,7 +352,10 @@ def admin_seal(b: Seal, request: Request):
     if exam(False): raise HTTPException(409, "an exam is already sealed; archive it first")
     if b.release_at <= now(): raise HTTPException(422, "release time must be in the future")
     if b.bank_csv: bank = _parse_bank(b.bank_csv)
-    elif (p := db.get("bank_pending")): bank = _parse_bank(_dec(bytes.fromhex(p), b"bank").decode())
+    elif (p := db.get("bank_pending")):
+        if b.bank_sha != (db.get("bank_info") or {}).get("sha256"):  # seal only the bank whose brief the admin approved
+            raise HTTPException(409, "the question bank changed since you approved its brief; review the new brief")
+        bank = _parse_bank(_dec(bytes.fromhex(p), b"bank").decode())
     else: raise HTTPException(422, "no question bank yet: the registrar uploads it, or attach the CSV here")
     ex, shares = ceremony(b.release_at, bank)
     eid, root = secrets.token_hex(8), Exam(ex).root.hex()
@@ -354,7 +366,7 @@ def admin_seal(b: Seal, request: Request):
         for i, s in enumerate(shares, 1): db.put(f"share{i}", _enc(s, b"pending%d" % i).hex(), t)
         db.put("released", False, t); db.put("exam_id", eid, t); db.put("sealed_at", now(), t)
         t.run("DELETE FROM meta WHERE k IN ('bank_pending', 'bank_info')")  # the bank now lives only inside the sealed exam
-        log.add({"e": "sealed", "exam": eid, "release_at": b.release_at, "root": root, "by": a["username"]}, t)
+        log.add({"e": "sealed", "exam": eid, "release_at": b.release_at, "root": root, "by": a["username"], "approved_bank": b.bank_sha or None}, t)
     return dict(ok=True, phase="sealed", release_time=b.release_at)
 
 @app.post("/admin/exam/archive")
@@ -411,12 +423,18 @@ def registrar_bank(b: Bank, request: Request):
     if exam(False): raise HTTPException(409, "an exam is already sealed; the bank can change only after it is archived")
     bank = _parse_bank(b.bank_csv)
     info = dict(questions=len(bank), setters=len({q["setter"] for q in bank}), topics=len({q["topic"] for q in bank}),
-                sha256=hashlib.sha256(b.bank_csv.encode()).hexdigest(), by=u["username"], at=now())
+                sha256=hashlib.sha256(b.bank_csv.encode()).hexdigest(), by=u["username"], at=now(), **_brief(bank))
     with db.tx() as t:
         if t.one("SELECT 1 FROM meta WHERE k='exam_id'"): raise HTTPException(409, "an exam was sealed meanwhile")
         db.put("bank_pending", _enc(b.bank_csv.encode(), b"bank").hex(), t); db.put("bank_info", info, t)
         log.add({"e": "bank_uploaded", "q": info["questions"], "sha256": info["sha256"], "by": u["username"]}, t)
     return info
+
+def _brief(bank):
+    """What the exam controller reviews before sealing: the bank's shape and the fairness each paper must meet. Never question text."""
+    tgt = irt_matrix(bank).mean(1) * N_TOPICS * PER_TOPIC  # expected marks of a paper for a weak, average and strong student
+    return dict(difficulty=[sum(q["diff"] == d for q in bank) for d in range(1, 6)], papers=N_CENTRES, per_paper=N_TOPICS * PER_TOPIC,
+                per_topic=PER_TOPIC, setter_cap=SETTER_CAP, target=[round(float(x), 2) for x in tgt], tolerance=FAIR_TOL)
 
 @app.get("/registrar/bank")
 def registrar_bank_info(request: Request):
