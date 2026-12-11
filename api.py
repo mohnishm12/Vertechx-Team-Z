@@ -164,6 +164,7 @@ class NewUser(BaseModel): username: str = Field(max_length=32); password: str = 
 class Seal(BaseModel):
     release_at: int = Field(ge=0, le=2**32 - 1); bank_csv: str = Field("", max_length=1_900_000)
     bank_sha: str = Field("", pattern="^[0-9a-f]{0,64}$")  # the registrar's bank the admin approved from the brief
+    release_in: int = Field(0, ge=0, le=60)  # demo only: open to trustees this many seconds after sealing finishes
 class Bank(BaseModel): bank_csv: str = Field(min_length=1, max_length=1_900_000)
 class Confirm(BaseModel): confirm: str = Field(max_length=16)
 class CopyReq(BaseModel): kind: str = Field(pattern="^(screen|print)$"); device: str = Field("", pattern="^[0-9a-f]{0,32}$")
@@ -367,8 +368,9 @@ def _parse_bank(csv_text):
 @app.post("/admin/exam")
 def admin_seal(b: Seal, request: Request):
     a = auth.need(request, "admin")
+    if b.release_in and not _demo_user(a): raise HTTPException(403, "a release seconds after sealing is for the demo only; set a release time")
     if exam(False): raise HTTPException(409, "an exam is already sealed; archive it first")
-    if b.release_at <= now(): raise HTTPException(422, "release time must be in the future")
+    if not b.release_in and b.release_at <= now(): raise HTTPException(422, "release time must be in the future")
     if b.bank_csv: bank = _parse_bank(b.bank_csv)
     elif (p := db.get("bank_pending")):
         if b.bank_sha != (db.get("bank_info") or {}).get("sha256"):  # seal only the bank whose brief the admin approved
@@ -376,6 +378,7 @@ def admin_seal(b: Seal, request: Request):
         bank = _parse_bank(_dec(bytes.fromhex(p), b"bank").decode())
     else: raise HTTPException(422, "no question bank yet: the registrar uploads it, or attach the CSV here")
     ex, shares = ceremony(b.release_at, bank)
+    if b.release_in: ex["T"] = now() + b.release_in  # T is not signed into the papers, so it can be set once they are built
     eid, root = secrets.token_hex(8), Exam(ex).root.hex()
     blob = base64.b64encode(_enc(zlib.compress(json.dumps(ex).encode(), 6), b"exam:" + eid.encode())).decode()
     with db.tx() as t:
@@ -384,8 +387,8 @@ def admin_seal(b: Seal, request: Request):
         for i, s in enumerate(shares, 1): db.put(f"share{i}", _enc(s, b"pending%d" % i).hex(), t)
         db.put("released", False, t); db.put("exam_id", eid, t); db.put("sealed_at", now(), t)
         t.run("DELETE FROM meta WHERE k IN ('bank_pending', 'bank_info')")  # the bank now lives only inside the sealed exam
-        log.add({"e": "sealed", "exam": eid, "release_at": b.release_at, "root": root, "by": a["username"], "approved_bank": b.bank_sha or None}, t)
-    return dict(ok=True, phase="sealed", release_time=b.release_at)
+        log.add({"e": "sealed", "exam": eid, "release_at": ex["T"], "root": root, "by": a["username"], "approved_bank": b.bank_sha or None}, t)
+    return dict(ok=True, phase="sealed", release_time=ex["T"])
 
 @app.post("/admin/exam/archive")
 def admin_archive(b: Confirm, request: Request):

@@ -384,6 +384,9 @@ def test_demo_sample_leak_traces_back_to_its_source():
     finally:
         with api.db.tx() as t: t.run("DELETE FROM meta WHERE k='demo_logins'")
 
+def test_five_second_release_is_demo_only():
+    assert ADMIN.post("/admin/exam", json={"release_at": 0, "release_in": 5}).status_code == 403  # real admin must set a time
+
 def test_demo_jee_bank_is_demo_only_and_valid():
     reg = who("registrar")
     assert reg.post("/demo/sample-bank").status_code == 404  # real registrar: no demo door

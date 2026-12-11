@@ -1232,7 +1232,8 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
         <h3 class="h3">2. Seal and schedule</h3>
       </div>
       <form class="stack" data-seal novalidate>
-        <div class="field"><label for="exAt">Release date and time</label>
+        <label class="check" data-quickwrap hidden><input type="checkbox" data-quick checked> Demo: trustees can approve 5 seconds after sealing</label>
+        <div class="field" data-atfield><label for="exAt">Release date and time</label>
           <input class="input" id="exAt" type="datetime-local" required aria-describedby="exAtH"><span class="help" id="exAtH">Your local time. Trustees can approve only after this moment.</span></div>
         <div class="field"><label for="exCsv">Question bank</label>
           <input class="input" id="exCsv" type="file" accept=".csv,text/csv" aria-describedby="exCsvH"><span class="help" id="exCsvH" data-exbank>Waiting for the registrar to upload it. Or attach the CSV here (topic,setter,difficulty,text, 3,000 rows, up to 2 MB).</span></div>
@@ -2267,13 +2268,19 @@ function deskAdmin(host) {
       : "Waiting for the registrar to upload it. Or attach the CSV here (topic,setter,difficulty,text, 3,000 rows, up to 2 MB).";
   };
   loadBank();
+  (demoReady || Promise.resolve()).then(() => {  // demo controller only: skip waiting for a real release time
+    if (!DEMO || !S.me || !DEMO.accounts.includes(S.me.username)) return;
+    const qw = q("[data-quickwrap]"), qc = q("[data-quick]"), sync = () => { q("[data-atfield]").hidden = qc.checked; };
+    qw.hidden = false; qc.onchange = sync; sync();
+  });
   q("[data-seal]").onsubmit = async e => {
     e.preventDefault();
     const msg = q("[data-sealmsg]"), btn = q("[data-sealbtn]");
-    const t = Math.floor(new Date(at.value).getTime() / 1000);
-    if (!at.value || !isFinite(t)) return say(msg, "Choose a release date and time.", "bad");
-    if (t <= nowS() + 60) return say(msg, "The release time must be in the future.", "bad");
-    const body = {release_at: t}, file = q("#exCsv").files[0];
+    const quick = !q("[data-quickwrap]").hidden && q("[data-quick]").checked;
+    const t = quick ? nowS() + 5 : Math.floor(new Date(at.value).getTime() / 1000);
+    if (!quick && (!at.value || !isFinite(t))) return say(msg, "Choose a release date and time.", "bad");
+    if (!quick && t <= nowS() + 60) return say(msg, "The release time must be in the future.", "bad");
+    const body = quick ? {release_at: 0, release_in: 5} : {release_at: t}, file = q("#exCsv").files[0];
     if (!file && !bankInfo.questions) return say(msg, "No question bank yet. Ask the registrar to upload it, or attach the CSV.", "bad");
     if (!file && !q("[data-briefok]").checked) return say(msg, "Review the brief and tick the approval box first.", "bad");
     if (!file) body.bank_sha = bankInfo.sha256;
@@ -2285,7 +2292,7 @@ function deskAdmin(host) {
       if (head !== "topic,setter,difficulty,text") return say(msg, "The first line must be: topic,setter,difficulty,text", "bad");
       body.bank_csv = txt;
     }
-    if (!await confirmBox("Seal this exam?", `Papers for every centre will be built and encrypted now. They can open after ${fmtTime(t)}, once three trustees approve.`, "Seal exam")) return;
+    if (!await confirmBox("Seal this exam?", quick ? "Papers for every centre will be built and encrypted now. Trustees can approve 5 seconds after sealing finishes." : `Papers for every centre will be built and encrypted now. They can open after ${fmtTime(t)}, once three trustees approve.`, "Seal exam")) return;
     btn.setAttribute("aria-busy", "true"); q("[data-prog]").hidden = false; say(msg, "Sealing papers. This takes about ten seconds.", "");
     try { await api("/admin/exam", body); await loadState(); say(msg, ""); lastPhase = null; await paint(); toast("Exam sealed"); host.querySelector("[data-audit]")?.reloadAudit?.(); }
     catch (er) { say(msg, nice(er), "bad"); if (er.status === 409) loadBank(); }
