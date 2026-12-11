@@ -205,7 +205,9 @@ def match_items(bank_texts, items, thr=80, cover=0.6):
     ids, fab = [], 0
     for t in items:
         words = set(t.casefold().split())
-        m = process.extractOne(t.casefold(), [b for b in bank_texts], scorer=fuzz.token_set_ratio, processor=str.casefold, score_cutoff=thr) if len(words) >= 3 else None
+        top = process.extract(t.casefold(), bank_texts, scorer=fuzz.token_set_ratio, processor=str.casefold, score_cutoff=thr, limit=5) if len(words) >= 3 else []
+        # token_set ignores order and repeats, so "5 red, 2 blue" ties with "2 red, 5 blue": near ties go to the closest in order
+        m = max((c for c in top if c[1] >= top[0][1] - 5), key=lambda c: (fuzz.ratio(t.casefold(), c[0].casefold()), c[1])) if top else None
         if m and len(words & set(m[0].casefold().split())) >= cover * len(set(m[0].casefold().split())): ids.append(m[2])
         else: fab += 1  # not in bank -> fabricated, ignored as evidence
     return sorted(set(ids)), fab

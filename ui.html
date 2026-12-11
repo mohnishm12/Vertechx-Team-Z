@@ -1326,7 +1326,7 @@ dialog::backdrop{background:rgb(10 16 32 / .3);-webkit-backdrop-filter:blur(10px
       <div class="field"><label for="rbF">Question bank file</label>
         <input class="input" id="rbF" type="file" accept=".csv,text/csv" aria-describedby="rbFH"><span class="help" id="rbFH">CSV with header topic,setter,difficulty,text and 3,000 rows, up to 2 MB.</span></div>
       <p class="msg" data-bmsg role="status" aria-live="polite"></p>
-      <div><button class="btn btn-p" type="submit" data-bbtn>Upload question bank</button></div>
+      <div class="row"><button class="btn btn-p" type="submit" data-bbtn>Upload question bank</button> <button class="btn btn-s" type="button" data-jee hidden>Load demo-sample-jee-question-paper</button></div>
     </form>
   </section>
   <section class="card" aria-labelledby="rgH">
@@ -2256,7 +2256,7 @@ function deskAdmin(host) {
     q("[data-brief]").hidden = !has; q("[data-briefok]").checked = false;
     if (has) {
       const lv = ["weak", "average", "strong"];
-      q("[data-briefkv]").replaceChildren(...[["Uploaded by", `${bk.by}, ${fmtTime(bk.at)}`], ["Questions", `${fmt(bk.questions)} from ${bk.setters} setters in ${bk.topics} topics`],
+      q("[data-briefkv]").replaceChildren(...[...(bk.name ? [["Paper", bk.name]] : []), ["Uploaded by", `${bk.by}, ${fmtTime(bk.at)}`], ["Questions", `${fmt(bk.questions)} from ${bk.setters} setters in ${bk.topics} topics`],
         ["Difficulty 1 to 5", bk.difficulty.map(fmt).join(" · ")], ["Papers to build", `${fmt(bk.papers)}, one per centre, all different`],
         ["Each paper", `${bk.per_paper} questions, ${bk.per_topic} per topic, at most ${bk.setter_cap} from one setter`],
         ["Fairness rule", `every paper within ±${bk.tolerance} marks of ${bk.target.map((t, i) => `${t} (${lv[i]})`).join(", ")}`],
@@ -2450,13 +2450,24 @@ function deskRegistrar(host) {
     const b = await api("/registrar/bank").catch(() => ({})), sealed = phaseOf(S.state || {}) !== "setup";
     setPill(q("[data-bstat]"), sealed ? "Sealed into the exam" : b.questions ? "Uploaded" : "Not uploaded", sealed || b.questions ? "ok" : "warn");
     q("[data-binfo]").hidden = !b.questions;
-    if (b.questions) q("[data-binfo]").replaceChildren(...[["Questions", fmt(b.questions)], ["Topics", fmt(b.topics)], ["Setters", fmt(b.setters)],
+    if (b.questions) q("[data-binfo]").replaceChildren(...[...(b.name ? [["Paper", b.name]] : []), ["Questions", fmt(b.questions)], ["Topics", fmt(b.topics)], ["Setters", fmt(b.setters)],
       ["Uploaded", `${fmtTime(b.at)} by ${b.by}`], ["Fingerprint", short(b.sha256)]].map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v))));
     q("[data-bsub]").textContent = sealed ? "The exam is sealed, so the bank is locked inside it. You can upload a new one after the exam is archived."
       : "Upload the question bank before the exam is sealed. It is checked, encrypted and kept until the Chief Controller seals. Uploading again replaces it.";
-    q("#rbF").disabled = q("[data-bbtn]").disabled = sealed;
+    q("#rbF").disabled = q("[data-bbtn]").disabled = q("[data-jee]").disabled = sealed;
   };
   paintBank();
+  (demoReady || Promise.resolve()).then(() => {  // demo registrar only: a ready-made JEE-style bank, made and kept server-side
+    const b = q("[data-jee]");
+    if (!DEMO || !S.me || !DEMO.accounts.includes(S.me.username)) return;
+    b.hidden = false;
+    b.onclick = async () => {
+      const msg = q("[data-bmsg]"); b.setAttribute("aria-busy", "true"); say(msg, "Making 3,000 JEE-style questions and storing them encrypted.", "");
+      try { const r = await api("/demo/sample-bank", {}); say(msg, `Loaded ${r.name}: ${fmt(r.questions)} questions in ${r.topics} topics. The Chief Controller can seal now.`, "ok"); toast("Demo JEE paper loaded"); await paintBank(); }
+      catch (er) { say(msg, nice(er), "bad"); }
+      finally { b.removeAttribute("aria-busy"); }
+    };
+  });
   q("[data-bform]").onsubmit = async e => {
     e.preventDefault();
     const msg = q("[data-bmsg]"), btn = q("[data-bbtn]"), file = q("#rbF").files[0];

@@ -3,7 +3,7 @@ os.environ.pop("GP_DEMO", None); os.environ.pop("DATABASE_URL", None); os.enviro
 os.environ.update(GP_STATE_KEY=os.urandom(32).hex(), GP_ADMIN_PASSWORD="first-admin-pass")
 import pytest
 from fastapi.testclient import TestClient
-import api, auth, db
+import api, auth, db, jee_bank
 from ghost import open_token
 
 H = {"X-GP": "1"}
@@ -383,6 +383,16 @@ def test_demo_sample_leak_traces_back_to_its_source():
             assert smp["copy"] and r["copy_match"]["copy"] == smp["copy"]  # centre 42 has logged copies, so the copy is traced too
     finally:
         with api.db.tx() as t: t.run("DELETE FROM meta WHERE k='demo_logins'")
+
+def test_demo_jee_bank_is_demo_only_and_valid():
+    reg = who("registrar")
+    assert reg.post("/demo/sample-bank").status_code == 404  # real registrar: no demo door
+    api.db.put("demo_logins", {"password": "x" * 10, "accounts": ["registrar"]})
+    try: assert reg.post("/demo/sample-bank").status_code == 409  # an exam is sealed: the bank is locked
+    finally:
+        with api.db.tx() as t: t.run("DELETE FROM meta WHERE k='demo_logins'")
+    bank = api._parse_bank(jee_bank.make_csv(1))  # passes the same rules as an upload
+    assert len(bank) == 3000 and api._brief(bank)["papers"] == 500
 
 def test_retyped_or_forged_copy_marks_name_no_copy():
     released(); cp = _copy("print")

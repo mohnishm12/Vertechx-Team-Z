@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from ghost import *
+import jee_bank
 from variants import apply_variant, combine_scores, apply_copy, copy_fit, copy_plan, decode_variant, mark_fit, normalise, order_signature
 import auth, db, llm
 
@@ -436,14 +437,25 @@ def approve(b: Share, request: Request):
 @app.post("/registrar/bank")
 def registrar_bank(b: Bank, request: Request):
     """The registrar uploads the question bank; it waits encrypted until the admin seals. Re-upload replaces it."""
+    return _store_bank(b.bank_csv, auth.need(request, "registrar"))
+
+@app.post("/demo/sample-bank")
+def demo_sample_bank(request: Request):
+    """Demo mode, demo registrar only: makes demo-sample-jee-question-paper (3,000 original JEE-style questions)
+    and stores it in the database exactly like an upload. It is never written to a file or offered as a download."""
     u = auth.need(request, "registrar")
+    if not _demo_user(u): raise HTTPException(404, "demo sign-ins are off")
+    return _store_bank(jee_bank.make_csv(secrets.randbits(64)), u, jee_bank.NAME)
+
+def _store_bank(csv_text, u, name=None):
     if exam(False): raise HTTPException(409, "an exam is already sealed; the bank can change only after it is archived")
-    bank = _parse_bank(b.bank_csv)
+    bank = _parse_bank(csv_text)
     info = dict(questions=len(bank), setters=len({q["setter"] for q in bank}), topics=len({q["topic"] for q in bank}),
-                sha256=hashlib.sha256(b.bank_csv.encode()).hexdigest(), by=u["username"], at=now(), **_brief(bank))
+                sha256=hashlib.sha256(csv_text.encode()).hexdigest(), by=u["username"], at=now(), **_brief(bank))
+    if name: info["name"] = name
     with db.tx() as t:
         if t.one("SELECT 1 FROM meta WHERE k='exam_id'"): raise HTTPException(409, "an exam was sealed meanwhile")
-        db.put("bank_pending", _enc(b.bank_csv.encode(), b"bank").hex(), t); db.put("bank_info", info, t)
+        db.put("bank_pending", _enc(csv_text.encode(), b"bank").hex(), t); db.put("bank_info", info, t)
         log.add({"e": "bank_uploaded", "q": info["questions"], "sha256": info["sha256"], "by": u["username"]}, t)
     return info
 
